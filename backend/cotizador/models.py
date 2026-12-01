@@ -779,6 +779,14 @@ class Cotizacion(models.Model):
         ),
     )
 
+    flete_local = models.DecimalField(max_digits=20, decimal_places=2, default=Decimal("0.00"))
+    flete_local_ingresado = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal("0.00"))
+    flete_local_moneda = models.CharField(max_length=3, choices=[("USD", "Dólar estadounidense"), ("CLP", "Peso chileno")], default="USD")
+
+    gastos_puerto = models.DecimalField(max_digits=20, decimal_places=2, default=Decimal("0.00"))
+    gastos_puerto_ingresado = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal("0.00"))
+    gastos_puerto_moneda = models.CharField(max_length=3, choices=[("USD", "Dólar estadounidense"), ("CLP", "Peso chileno")], default="USD")
+
     conversion_disponible = models.BooleanField(
         default=False,
     )
@@ -964,6 +972,23 @@ class Cotizacion(models.Model):
                     )
                 ),
                 name="cot_total_final_max_ge_flete",
+            ),
+
+            models.CheckConstraint(
+                condition=(
+                    models.Q(flete_local__gte=0, flete_local_ingresado__gte=0, flete_local_moneda__in=["USD", "CLP"])
+                    & (models.Q(flete_local_ingresado__gt=0) | models.Q(flete_local=0))
+                    & (models.Q(flete_local_moneda="CLP") | models.Q(flete_local=models.F("flete_local_ingresado")))
+                ),
+                name="cot_flete_local_coherente",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(gastos_puerto__gte=0, gastos_puerto_ingresado__gte=0, gastos_puerto_moneda__in=["USD", "CLP"])
+                    & (models.Q(gastos_puerto_ingresado__gt=0) | models.Q(gastos_puerto=0))
+                    & (models.Q(gastos_puerto_moneda="CLP") | models.Q(gastos_puerto=models.F("gastos_puerto_ingresado")))
+                ),
+                name="cot_gastos_puerto_coherente",
             ),
 
             # Sin monto ingresado no puede existir cargo en USD.

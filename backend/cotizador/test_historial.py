@@ -666,6 +666,48 @@ class HistorialCotizacionesTests(
         )
 
 
+    @patch("cotizador.views.obtener_tipo_cambio")
+    def test_costos_opcionales_se_suman_una_vez_y_se_guardan(self, mock_cambio):
+        mock_cambio.return_value = {
+            "valor": Decimal("1000"), "fecha": timezone.localdate(),
+            "fuente": "Prueba", "modo": "en_linea",
+        }
+        respuesta = self.client.post("/api/cotizar/", {
+            "ruta_id": self.ruta.id, "peso_carga": 46, "unidad_peso": "tn",
+            "tipo_contenedor": "20", "valor_carga": "50",
+            "flete_local": "100", "moneda_flete_local": "USD",
+            "gastos_puerto": "25000", "moneda_gastos_puerto": "CLP",
+        }, format="json")
+        self.assertEqual(respuesta.status_code, 200, respuesta.data)
+        self.assertEqual(Decimal(respuesta.data["totalMin"]), Decimal("3300"))
+        self.assertEqual(Decimal(respuesta.data["totalLogisticoMin"]), Decimal("3425"))
+        self.assertEqual(Decimal(respuesta.data["totalFinalMin"]), Decimal("3475"))
+        self.assertEqual(Decimal(respuesta.data["totalFinalMinCLP"]), Decimal("3475000"))
+        cotizacion = Cotizacion.objects.get(pk=respuesta.data["historialId"])
+        self.assertEqual(cotizacion.flete_local, Decimal("100"))
+        self.assertEqual(cotizacion.gastos_puerto_ingresado, Decimal("25000"))
+        detalle = self.client.get(f"/api/historial/{cotizacion.pk}/")
+        self.assertEqual(detalle.status_code, 200)
+        self.assertEqual(Decimal(detalle.data["totalFinalMin"]), Decimal("3475"))
+        self.assertEqual(Decimal(detalle.data["totalLogisticoMin"]), Decimal("3425"))
+
+    def test_costos_negativos_rechazados(self):
+        respuesta = self.client.post("/api/cotizar/", {
+            "ruta_id": self.ruta.id, "peso_carga": 23, "unidad_peso": "tn",
+            "tipo_contenedor": "20", "gastos_puerto": "-1",
+        }, format="json")
+        self.assertEqual(respuesta.status_code, 400)
+
+    @patch("cotizador.views.obtener_tipo_cambio", side_effect=TipoCambioNoDisponible("Prueba"))
+    def test_costo_clp_sin_tipo_cambio_rechazado(self, mock_cambio):
+        respuesta = self.client.post("/api/cotizar/", {
+            "ruta_id": self.ruta.id, "peso_carga": 23, "unidad_peso": "tn",
+            "tipo_contenedor": "20", "flete_local": "10000",
+            "moneda_flete_local": "CLP",
+        }, format="json")
+        self.assertEqual(respuesta.status_code, 400)
+        self.assertIn("flete_local", respuesta.data)
+
     def test_referencia_exacta_y_fecha(self):
         propia = self.crear_cotizacion_directa(self.usuario)
         self.crear_cotizacion_directa(self.usuario)

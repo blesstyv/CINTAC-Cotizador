@@ -23,6 +23,7 @@ from .models import (
 
 from .services.calculo_cotizacion import (
     redondear_clp,
+    desglose_costos_adicionales,
     totales_finales_de_cotizacion,
 )
 
@@ -75,6 +76,7 @@ def _totales_finales(
     )
 
     return {
+        **desglose_costos_adicionales(cotizacion),
         "incluyeValorCarga":
             cotizacion.valor_carga_ingresado > 0,
 
@@ -681,11 +683,22 @@ ENCABEZADOS_CSV = [
     "Contingencia (días)",
     "País destino",
     "Tipo de operación",
+    "Flete local ingresado",
+    "Moneda flete local",
+    "Flete local USD",
+    "Gastos portuarios ingresados",
+    "Moneda gastos portuarios",
+    "Gastos portuarios USD",
+    "Total logístico mínimo USD",
+    "Total logístico máximo USD",
+    "Total logístico mínimo CLP",
+    "Total logístico máximo CLP",
 ]
 
 
 def _fila_csv(cotizacion):
     totales = totales_finales_de_cotizacion(cotizacion)
+    desglose = desglose_costos_adicionales(cotizacion)
 
     return [
         cotizacion.id,
@@ -724,6 +737,16 @@ def _fila_csv(cotizacion):
         cotizacion.contingencia,
         cotizacion.pais_destino,
         cotizacion.tipo_operacion,
+        cotizacion.flete_local_ingresado,
+        cotizacion.flete_local_moneda,
+        cotizacion.flete_local,
+        cotizacion.gastos_puerto_ingresado,
+        cotizacion.gastos_puerto_moneda,
+        cotizacion.gastos_puerto,
+        Decimal(desglose["totalLogisticoMin"]),
+        Decimal(desglose["totalLogisticoMax"]),
+        Decimal(desglose["totalLogisticoMinCLP"]) if desglose["totalLogisticoMinCLP"] is not None else None,
+        Decimal(desglose["totalLogisticoMaxCLP"]) if desglose["totalLogisticoMaxCLP"] is not None else None,
     ]
 
 

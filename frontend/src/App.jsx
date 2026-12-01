@@ -424,6 +424,11 @@ function App() {
     setIncluirValorCarga,
   ] = useState(false);
 
+  const [fleteLocal, setFleteLocal] = useState("");
+  const [monedaFleteLocal, setMonedaFleteLocal] = useState("USD");
+  const [gastosPuerto, setGastosPuerto] = useState("");
+  const [monedaGastosPuerto, setMonedaGastosPuerto] = useState("USD");
+
   const [
     recomendacion,
     setRecomendacion,
@@ -668,6 +673,10 @@ function App() {
         setValorCarga("");
         setMonedaValorCarga("USD");
         setIncluirValorCarga(false);
+        setFleteLocal("");
+        setMonedaFleteLocal("USD");
+        setGastosPuerto("");
+        setMonedaGastosPuerto("USD");
         setRecomendacion(null);
         setResultado(null);
         setMensaje("");
@@ -1465,6 +1474,10 @@ function App() {
       setValorCarga("");
       setMonedaValorCarga("USD");
       setIncluirValorCarga(false);
+      setFleteLocal("");
+      setMonedaFleteLocal("USD");
+      setGastosPuerto("");
+      setMonedaGastosPuerto("USD");
       setRecomendacion(null);
       setMensaje("");
       setResultado(null);
@@ -1744,6 +1757,13 @@ function App() {
         return;
       }
 
+      const localNormalizado = normalizarValorCarga(fleteLocal, monedaFleteLocal);
+      const puertoNormalizado = normalizarValorCarga(gastosPuerto, monedaGastosPuerto);
+      if (localNormalizado === null || puertoNormalizado === null) {
+        setMensaje("Los costos opcionales deben ser montos válidos, sin negativos y con máximo dos decimales.");
+        return;
+      }
+
       cotizacionEnCursoRef.current =
         true;
 
@@ -1786,6 +1806,10 @@ function App() {
 
                   moneda_valor_carga:
                     monedaValorCarga,
+                  flete_local: localNormalizado,
+                  moneda_flete_local: monedaFleteLocal,
+                  gastos_puerto: puertoNormalizado,
+                  moneda_gastos_puerto: monedaGastosPuerto,
                 }),
             }
           );
@@ -2738,6 +2762,39 @@ function App() {
               </div>
 
 
+              <div className="form-grid">
+                {[
+                  {id: "flete-local", label: "Flete local", valor: fleteLocal, moneda: monedaFleteLocal, setValor: setFleteLocal, setMoneda: setMonedaFleteLocal},
+                  {id: "gastos-puerto", label: "Gastos portuarios", valor: gastosPuerto, moneda: monedaGastosPuerto, setValor: setGastosPuerto, setMoneda: setMonedaGastosPuerto},
+                ].map((campo) => (
+                  <div className="form-group" key={campo.id}>
+                    <label htmlFor={campo.id}>{campo.label} <span className="optional">Opcional</span></label>
+                    <div className="field-with-select">
+                      <input
+                        id={campo.id}
+                        type="text"
+                        inputMode="decimal"
+                        autoComplete="off"
+                        placeholder={campo.moneda === "CLP" ? "Ej: 300.000" : "Ej: 150.00"}
+                        value={campo.valor}
+                        onChange={(event) => {campo.setValor(event.target.value); limpiarResultado();}}
+                        disabled={cotizando}
+                      />
+                      <select
+                        aria-label={`Moneda de ${campo.label}`}
+                        value={campo.moneda}
+                        onChange={(event) => {campo.setMoneda(event.target.value); limpiarResultado();}}
+                        disabled={cotizando}
+                      >
+                        <option value="USD">USD</option>
+                        <option value="CLP">CLP</option>
+                      </select>
+                    </div>
+                    <small className="field-hint">Costo por operación. Vacío = 0.</small>
+                  </div>
+                ))}
+              </div>
+
               {cargandoOpciones && (
                 <div className="loading-inline">
                   Cargando opciones...
@@ -3162,8 +3219,8 @@ function App() {
                 <small>
                   {
                     valorCargaIncluido
-                      ? "Flete total + valor de la carga"
-                      : "Corresponde al flete total"
+                      ? "Costo logístico + valor de la mercancía"
+                      : "Costo logístico de la operación"
                   }
                 </small>
 
@@ -3294,6 +3351,24 @@ function App() {
                         )
                       }
                     </dd>
+                  </div>
+
+                  {[
+                    {label: "Flete local", usd: resultado.fleteLocal, monto: resultado.fleteLocalIngresado, moneda: resultado.monedaFleteLocal},
+                    {label: "Gastos portuarios", usd: resultado.gastosPuerto, monto: resultado.gastosPuertoIngresado, moneda: resultado.monedaGastosPuerto},
+                  ].map((costo) => (
+                    <div className="cost-row" key={costo.label}>
+                      <dt>{costo.label}<small className="cost-row-note">Costo por operación</small></dt>
+                      <dd>
+                        {costo.moneda === "CLP" && Number(costo.monto) > 0 ? `${formatearMontoCLP(costo.monto)} CLP` : `US$ ${formatearMontoUSD(costo.usd ?? 0)}`}
+                        {costo.moneda === "CLP" && Number(costo.monto) > 0 && <small className="cost-row-equivalent">≈ US$ {formatearMontoUSD(costo.usd)}</small>}
+                      </dd>
+                    </div>
+                  ))}
+                  <div className="cost-row">
+                    <dt>Costo logístico total</dt>
+                    <dd>US$ {formatearMontoUSD(resultado.totalLogisticoMin ?? resultado.totalMin)}
+                    {Number(resultado.totalLogisticoMin ?? resultado.totalMin) !== Number(resultado.totalLogisticoMax ?? resultado.totalMax) && ` – ${formatearMontoUSD(resultado.totalLogisticoMax ?? resultado.totalMax)}`}</dd>
                   </div>
 
                   <div

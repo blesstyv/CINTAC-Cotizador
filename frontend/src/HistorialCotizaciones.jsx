@@ -1516,6 +1516,23 @@ function HistorialCotizaciones({
                 </div>
 
 
+                {[
+                  {label: "FLETE LOCAL", monto: detalle.fleteLocalIngresado, usd: detalle.fleteLocal, moneda: detalle.monedaFleteLocal},
+                  {label: "GASTOS PORTUARIOS", monto: detalle.gastosPuertoIngresados ?? detalle.gastosPuertoIngresado, usd: detalle.gastosPuerto, moneda: detalle.monedaGastosPuerto},
+                ].filter((costo) => Number(costo.monto) > 0).map((costo) => (
+                  <div className="history-detail-block" key={costo.label}>
+                    <span>{costo.label}</span>
+                    <strong>{costo.moneda === "CLP" ? `${formatearNumero(costo.monto, 2)} CLP` : `US$ ${formatearMontoUSD(costo.usd)}`}</strong>
+                    <small>{costo.moneda === "CLP" ? `Equivale a US$ ${formatearMontoUSD(costo.usd)}` : "Costo por operación"}</small>
+                  </div>
+                ))}
+                {(Number(detalle.fleteLocalIngresado) > 0 || Number(detalle.gastosPuertoIngresado) > 0) && (
+                  <div className="history-detail-block">
+                    <span>COSTO LOGÍSTICO USD</span>
+                    <strong>US$ {formatearMontoUSD(detalle.totalLogisticoMin)}{Number(detalle.totalLogisticoMin) !== Number(detalle.totalLogisticoMax) && ` – ${formatearMontoUSD(detalle.totalLogisticoMax)}`}</strong>
+                    <small>Flete marítimo, flete local y gastos portuarios</small>
+                  </div>
+                )}
                 {
                   tieneValorCarga(detalle) && (
                     <div className="history-detail-block">
@@ -1573,7 +1590,7 @@ function HistorialCotizaciones({
                   <small>
                     {
                       tieneValorCarga(detalle)
-                        ? `Flete US$ ${formatearUSD(detalle.totalMin)} - US$ ${formatearUSD(detalle.totalMax)} + valor de carga`
+                        ? "Costo logístico + valor de la mercancía"
                         : detalle.esSugerida
                           ? (
                             "Opción sugerida por el cotizador"

@@ -125,6 +125,7 @@ def calcular_totales_finales(
     flete_min_clp=None,
     flete_max_clp=None,
     tipo_cambio=None,
+    costos_adicionales=(),
 ) -> TotalesFinales:
     """
     Total final = flete total + valor de carga (una sola vez).
@@ -135,14 +136,24 @@ def calcular_totales_finales(
     flete_min = Decimal(flete_min)
     flete_max = Decimal(flete_max)
 
-    total_min = redondear_usd(flete_min + valor_carga.usd)
-    total_max = redondear_usd(flete_max + valor_carga.usd)
+    costos = tuple(costos_adicionales)
+    adicional_usd = sum((c.usd for c in costos), CERO)
+    total_min = redondear_usd(flete_min + valor_carga.usd + adicional_usd)
+    total_max = redondear_usd(flete_max + valor_carga.usd + adicional_usd)
 
     total_min_clp = None
     total_max_clp = None
 
     if flete_min_clp is not None and flete_max_clp is not None:
-        if not valor_carga.incluido:
+        if any(c.incluido for c in costos) and tipo_cambio is not None:
+            componentes = (valor_carga, *costos)
+            en_usd = sum((c.ingresado for c in componentes if c.moneda == "USD"), CERO)
+            en_clp = sum((c.ingresado for c in componentes if c.moneda == "CLP"), CERO)
+            tasa = Decimal(str(tipo_cambio))
+            total_min_clp = redondear_clp((flete_min + en_usd) * tasa + en_clp)
+            total_max_clp = redondear_clp((flete_max + en_usd) * tasa + en_clp)
+
+        elif not valor_carga.incluido:
             total_min_clp = redondear_clp(flete_min_clp)
             total_max_clp = redondear_clp(flete_max_clp)
 
@@ -206,4 +217,40 @@ def totales_finales_de_cotizacion(cotizacion) -> TotalesFinales:
         cotizacion.total_min_clp,
         cotizacion.total_max_clp,
         cotizacion.tipo_cambio,
+        costos_adicionales=costos_guardados(cotizacion),
     )
+
+
+
+def costos_guardados(cotizacion):
+    return tuple(
+        ValorCarga(
+            getattr(cotizacion, f"{campo}_ingresado"),
+            getattr(cotizacion, f"{campo}_moneda"),
+            getattr(cotizacion, campo),
+        )
+        for campo in ("flete_local", "gastos_puerto")
+    )
+
+
+def desglose_costos_adicionales(cotizacion):
+    local, puerto = costos_guardados(cotizacion)
+    totales = calcular_totales_finales(
+        cotizacion.total_min, cotizacion.total_max,
+        ValorCarga(CERO, "USD", CERO),
+        cotizacion.total_min_clp, cotizacion.total_max_clp,
+        cotizacion.tipo_cambio,
+        costos_adicionales=(local, puerto),
+    )
+    return {
+        "fleteLocal": str(local.usd),
+        "fleteLocalIngresado": str(local.ingresado),
+        "monedaFleteLocal": local.moneda,
+        "gastosPuerto": str(puerto.usd),
+        "gastosPuertoIngresado": str(puerto.ingresado),
+        "monedaGastosPuerto": puerto.moneda,
+        "totalLogisticoMin": str(totales.total_final_min),
+        "totalLogisticoMax": str(totales.total_final_max),
+        "totalLogisticoMinCLP": str(totales.total_final_min_clp) if totales.total_final_min_clp is not None else None,
+        "totalLogisticoMaxCLP": str(totales.total_final_max_clp) if totales.total_final_max_clp is not None else None,
+    }

@@ -370,6 +370,22 @@ class CotizacionOperacionSerializer(
         },
     )
 
+    flete_local = serializers.DecimalField(
+        max_digits=14, decimal_places=2, min_value=Decimal("0"),
+        required=False, allow_null=True, default=Decimal("0"),
+    )
+    moneda_flete_local = serializers.ChoiceField(
+        choices=["USD", "CLP"], required=False, default="USD",
+    )
+
+    gastos_puerto = serializers.DecimalField(
+        max_digits=14, decimal_places=2, min_value=Decimal("0"),
+        required=False, allow_null=True, default=Decimal("0"),
+    )
+    moneda_gastos_puerto = serializers.ChoiceField(
+        choices=["USD", "CLP"], required=False, default="USD",
+    )
+
     # Máximo de dígitos enteros permitidos por moneda.
     # USD: hasta 9.999.999.999,99
     # CLP: hasta 999.999.999.999,99
@@ -480,5 +496,12 @@ class CotizacionOperacionSerializer(
                     ]
                 }
             )
+
+        for campo in ("flete_local", "gastos_puerto"):
+            monto = attrs.get(campo) or Decimal("0")
+            moneda_costo = attrs.get(f"moneda_{campo}", "USD")
+            if monto >= Decimal(10) ** self.DIGITOS_ENTEROS_VALOR_CARGA[moneda_costo]:
+                raise serializers.ValidationError({campo: ["El monto excede el formato permitido."]})
+            attrs[campo] = monto
 
         return attrs
