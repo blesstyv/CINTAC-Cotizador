@@ -7,6 +7,7 @@ from .models import (
     Tarifa,
     TiempoTransito,
     TipoContenedor,
+    clasificar_operacion,
 )
 
 
@@ -130,6 +131,13 @@ class RutaSerializer(
         read_only=True,
     )
 
+    tipoOperacion = serializers.SerializerMethodField()
+
+    def get_tipoOperacion(self, obj):
+        return clasificar_operacion(
+            obj.puerto_origen.pais, obj.puerto_destino.pais
+        )
+
     transitoMin = (
         serializers.SerializerMethodField()
     )
@@ -153,6 +161,7 @@ class RutaSerializer(
             "destino",
             "paisDestino",
             "tipoRuta",
+            "tipoOperacion",
             "transitoMin",
             "transitoMax",
             "tarifas",

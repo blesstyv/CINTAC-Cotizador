@@ -6,6 +6,18 @@ from django.core.validators import MinValueValidator
 from django.db import models
 
 
+def clasificar_operacion(pais_origen, pais_destino):
+    origen = pais_origen.strip().casefold()
+    destino = pais_destino.strip().casefold()
+    if not origen or not destino:
+        return ""
+    if origen == "chile" and destino != "chile":
+        return "EXPORTACION"
+    if origen != "chile" and destino == "chile":
+        return "IMPORTACION"
+    return "OTRA"
+
+
 class PerfilUsuario(models.Model):
     class Rol(models.TextChoices):
         USUARIO = (
@@ -628,6 +640,24 @@ class Cotizacion(models.Model):
 
     destino = models.CharField(
         max_length=100,
+        db_index=True,
+    )
+
+    pais_destino = models.CharField(
+        max_length=100,
+        blank=True,
+        default="",
+    )
+
+    tipo_operacion = models.CharField(
+        max_length=11,
+        choices=[
+            ("IMPORTACION", "Importación"),
+            ("EXPORTACION", "Exportación"),
+            ("OTRA", "Otra operación"),
+        ],
+        blank=True,
+        default="",
         db_index=True,
     )
 

@@ -269,6 +269,11 @@ class HistorialCotizacionesTests(
             "historialId",
             respuesta.data,
         )
+        guardada = Cotizacion.objects.get(pk=respuesta.data["historialId"])
+        self.assertEqual(guardada.pais_destino, "Chile")
+        self.assertEqual(guardada.tipo_operacion, "IMPORTACION")
+        self.assertEqual(respuesta.data["tipoOperacion"], "IMPORTACION")
+        self.assertEqual(respuesta.data["paisDestino"], "Chile")
 
 
     @patch(
@@ -660,6 +665,47 @@ class HistorialCotizacionesTests(
             [propia.id],
         )
 
+
+    def test_referencia_exacta_y_fecha(self):
+        propia = self.crear_cotizacion_directa(self.usuario)
+        self.crear_cotizacion_directa(self.usuario)
+        fecha = timezone.localdate().isoformat()
+        respuesta = self.client.get(
+            "/api/historial/",
+            {"referencia": f"#{propia.pk}", "desde": fecha, "hasta": fecha},
+        )
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(
+            [item["id"] for item in respuesta.data["cotizaciones"]],
+            [propia.pk],
+        )
+
+    def test_referencia_no_elude_permisos(self):
+        ajena = self.crear_cotizacion_directa(self.otro_usuario)
+        respuesta = self.client.get("/api/historial/", {"referencia": ajena.pk})
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(respuesta.data["cotizaciones"], [])
+
+    def test_referencia_invalida(self):
+        for referencia in ("#0", "-1", "1.5", "abc", "999999999999999999999"):
+            with self.subTest(referencia=referencia):
+                respuesta = self.client.get("/api/historial/", {"referencia": referencia})
+                self.assertEqual(respuesta.status_code, 400)
+
+    def test_filtro_operacion(self):
+        primera = self.crear_cotizacion_directa(self.usuario)
+        segunda = self.crear_cotizacion_directa(self.usuario)
+        Cotizacion.objects.filter(pk=primera.pk).update(tipo_operacion="IMPORTACION")
+        Cotizacion.objects.filter(pk=segunda.pk).update(tipo_operacion="EXPORTACION")
+        respuesta = self.client.get("/api/historial/", {"operacion": "EXPORTACION"})
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(
+            [item["id"] for item in respuesta.data["cotizaciones"]],
+            [segunda.pk],
+        )
+        self.assertEqual(
+            self.client.get("/api/historial/", {"operacion": "INVALIDA"}).status_code, 400
+        )
 
     def test_filtro_por_contenedor_funciona(
         self,

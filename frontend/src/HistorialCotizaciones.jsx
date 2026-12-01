@@ -10,6 +10,8 @@ import "./HistorialCotizaciones.css";
 
 
 const FILTROS_INICIALES = {
+  referencia: "",
+  operacion: "",
   usuario_id: "",
   origen: "",
   destino: "",
@@ -814,6 +816,31 @@ function HistorialCotizaciones({
               aplicarFiltros
             }
           >
+            <div className="history-filter-field">
+              <label htmlFor="filtro-referencia">N.º de referencia</label>
+              <input
+                id="filtro-referencia"
+                type="text"
+                inputMode="numeric"
+                maxLength={20}
+                placeholder="Ej: 1"
+                value={filtros.referencia}
+                onChange={(event) => actualizarFiltro("referencia", event.target.value)}
+              />
+            </div>
+            <div className="history-filter-field">
+              <label htmlFor="filtro-operacion">Tipo de operación</label>
+              <select
+                id="filtro-operacion"
+                value={filtros.operacion}
+                onChange={(event) => actualizarFiltro("operacion", event.target.value)}
+              >
+                <option value="">Todas</option>
+                <option value="IMPORTACION">Importación</option>
+                <option value="EXPORTACION">Exportación</option>
+                <option value="OTRA">Otra operación</option>
+              </select>
+            </div>
             {
               puedeVerTodas &&
               (
@@ -1392,9 +1419,9 @@ function HistorialCotizaciones({
                   </strong>
 
                   <small>
-                    {
-                      detalle.paisOrigen
-                    }
+                    {detalle.paisOrigen}
+                    {detalle.paisDestino ? ` → ${detalle.paisDestino}` : ""}
+                    {detalle.tipoOperacion === "IMPORTACION" ? " · Importación" : detalle.tipoOperacion === "EXPORTACION" ? " · Exportación" : ""}
 
                     {" · "}
 

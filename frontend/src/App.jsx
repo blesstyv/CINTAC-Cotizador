@@ -293,6 +293,15 @@ function normalizarValorCarga(
 }
 
 
+function tipoOperacionDeRuta(ruta) {
+  if (ruta.tipoOperacion) return ruta.tipoOperacion;
+  const origen = String(ruta.pais || "").trim().toLowerCase();
+  const destino = String(ruta.paisDestino || "").trim().toLowerCase();
+  if (origen === "chile" && destino && destino !== "chile") return "EXPORTACION";
+  if (destino === "chile" && origen && origen !== "chile") return "IMPORTACION";
+  return "OTRA";
+}
+
 function App() {
   const [
     token,
@@ -365,6 +374,8 @@ function App() {
     rutas,
     setRutas,
   ] = useState([]);
+
+  const [tipoOperacion, setTipoOperacion] = useState("IMPORTACION");
 
   const [
     origen,
@@ -647,6 +658,7 @@ function App() {
         setVistaActiva("cotizador");
 
         setRutas([]);
+        setTipoOperacion("IMPORTACION");
         setOrigen("");
         setDestino("");
         setTipoContenedor("");
@@ -1207,89 +1219,37 @@ function App() {
   );
 
 
-  const puertosOrigen =
-    useMemo(
-      () => [
-        ...new Set(
-          rutas.map(
-            (ruta) =>
-              ruta.origen
-          )
-        ),
-      ],
-      [
-        rutas,
-      ]
-    );
+  const rutasOperacion = useMemo(
+    () => rutas.filter((ruta) => tipoOperacionDeRuta(ruta) === tipoOperacion),
+    [rutas, tipoOperacion]
+  );
 
+  const hayOtrasOperaciones = rutas.some((ruta) => tipoOperacionDeRuta(ruta) === "OTRA");
 
-  const puertosDestino =
-    useMemo(
-      () => {
-        if (!origen) {
-          return [];
-        }
+  const puertosOrigen = useMemo(
+    () => [...new Set(rutasOperacion.map((ruta) => ruta.origen))],
+    [rutasOperacion]
+  );
 
-        return [
-          ...new Set(
-            rutas
-              .filter(
-                (ruta) =>
-                  ruta.origen ===
-                  origen
-              )
-              .map(
-                (ruta) =>
-                  ruta.destino
-              )
-          ),
-        ];
-      },
-      [
-        rutas,
-        origen,
-      ]
-    );
+  const paisesOrigenPorPuerto = useMemo(
+    () => Object.fromEntries(rutasOperacion.map((ruta) => [ruta.origen, ruta.pais])),
+    [rutasOperacion]
+  );
 
+  const puertosDestino = useMemo(
+    () => [...new Set(rutasOperacion.filter((ruta) => ruta.origen === origen).map((ruta) => ruta.destino))],
+    [rutasOperacion, origen]
+  );
 
-  const paisesDestinoPorPuerto =
-    useMemo(
-      () => Object.fromEntries(
-        rutas
-          .filter((ruta) => ruta.origen === origen)
-          .map((ruta) => [ruta.destino, ruta.paisDestino])
-      ),
-      [rutas, origen]
-    );
+  const paisesDestinoPorPuerto = useMemo(
+    () => Object.fromEntries(rutasOperacion.filter((ruta) => ruta.origen === origen).map((ruta) => [ruta.destino, ruta.paisDestino])),
+    [rutasOperacion, origen]
+  );
 
-
-  const rutaSeleccionada =
-    useMemo(
-      () => {
-        if (
-          !origen ||
-          !destino
-        ) {
-          return null;
-        }
-
-        return (
-          rutas.find(
-            (ruta) =>
-              ruta.origen ===
-                origen &&
-              ruta.destino ===
-                destino
-          ) || null
-        );
-      },
-      [
-        rutas,
-        origen,
-        destino,
-      ]
-    );
-
+  const rutaSeleccionada = useMemo(
+    () => rutasOperacion.find((ruta) => ruta.origen === origen && ruta.destino === destino) || null,
+    [rutasOperacion, origen, destino]
+  );
 
   useEffect(
     () => {
@@ -1495,6 +1455,7 @@ function App() {
 
   const nuevaCotizacion =
     () => {
+      setTipoOperacion("IMPORTACION");
       setOrigen("");
       setDestino("");
       setTipoContenedor("");
@@ -1968,7 +1929,7 @@ function App() {
 
             <p>
               Plataforma interna para
-              operaciones de importación.
+              operaciones de importación y exportación.
             </p>
           </div>
 
@@ -2270,7 +2231,7 @@ function App() {
             <br />
 
             <strong>
-              de importación
+              de importación y exportación
             </strong>
           </h1>
 
@@ -2357,7 +2318,7 @@ function App() {
 
                 <div>
                   <h3>
-                    Ruta de importación
+                    Tipo de operación y ruta
                   </h3>
 
                   <p>
@@ -2368,6 +2329,28 @@ function App() {
               </div>
 
 
+              <div className="form-grid">
+                <div className="form-group">
+                  <label htmlFor="tipo-operacion">Tipo de operación</label>
+                  <select
+                    id="tipo-operacion"
+                    value={tipoOperacion}
+                    disabled={cotizando}
+                    onChange={(event) => {
+                      setTipoOperacion(event.target.value);
+                      setOrigen("");
+                      setDestino("");
+                      limpiarError("origen");
+                      limpiarError("destino");
+                      reiniciarOpcionesContenedor();
+                    }}
+                  >
+                    <option value="IMPORTACION">Importación</option>
+                    <option value="EXPORTACION">Exportación</option>
+                    {hayOtrasOperaciones && <option value="OTRA">Otra operación</option>}
+                  </select>
+                </div>
+              </div>
               <div className="form-grid">
                 <div className="form-group">
                   <label
@@ -2392,7 +2375,7 @@ function App() {
                     }
                     disabled={
                       cargandoDatos ||
-                      rutas.length === 0
+                      rutasOperacion.length === 0
                     }
                     onChange={(event) => {
                       setOrigen(
@@ -2429,8 +2412,8 @@ function App() {
                           >
                             {puerto}
                             {
-                              paisesDestinoPorPuerto[puerto]
-                                ? ` (${paisesDestinoPorPuerto[puerto]})`
+                              paisesOrigenPorPuerto[puerto]
+                                ? ` (${paisesOrigenPorPuerto[puerto]})`
                                 : ""
                             }
                           </option>
@@ -2497,6 +2480,7 @@ function App() {
                             }
                           >
                             {puerto}
+                            {paisesDestinoPorPuerto[puerto] ? ` (${paisesDestinoPorPuerto[puerto]})` : ""}
                           </option>
                         )
                       )
@@ -3091,9 +3075,9 @@ function App() {
                 </strong>
 
                 <small>
-                  {
-                    resultado.pais
-                  }
+                  {resultado.pais}
+                  {resultado.paisDestino ? ` → ${resultado.paisDestino}` : ""}
+                  {resultado.tipoOperacion === "IMPORTACION" ? " · Importación" : resultado.tipoOperacion === "EXPORTACION" ? " · Exportación" : ""}
 
                   {" · "}
 

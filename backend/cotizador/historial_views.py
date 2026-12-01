@@ -151,6 +151,9 @@ def _serializar_cotizacion(
         "destino":
             cotizacion.destino,
 
+        "paisDestino": cotizacion.pais_destino,
+        "tipoOperacion": cotizacion.tipo_operacion,
+
         "tipoRuta":
             cotizacion.tipo_ruta,
 
@@ -428,6 +431,26 @@ def filtrar_historial(request):
             usuario_id=usuario_id
         )
 
+    referencia = _texto_param(request, "referencia")
+    if referencia:
+        numero = referencia.removeprefix("#")
+        if (
+            not numero.isascii()
+            or not numero.isdecimal()
+            or len(numero) > 19
+            or not 1 <= int(numero) <= 9223372036854775807
+        ):
+            raise FiltroHistorialInvalido(
+                "La referencia debe ser un número entero positivo."
+            )
+        consulta = consulta.filter(pk=int(numero))
+
+    operacion = _texto_param(request, "operacion")
+    if operacion:
+        if operacion not in {"IMPORTACION", "EXPORTACION", "OTRA"}:
+            raise FiltroHistorialInvalido("El tipo de operación no es válido.")
+        consulta = consulta.filter(tipo_operacion=operacion)
+
     origen = _texto_param(request, "origen")
 
     if origen:
@@ -656,6 +679,8 @@ ENCABEZADOS_CSV = [
     "Tránsito mínimo (días)",
     "Tránsito máximo (días)",
     "Contingencia (días)",
+    "País destino",
+    "Tipo de operación",
 ]
 
 
@@ -697,6 +722,8 @@ def _fila_csv(cotizacion):
         cotizacion.transito_min,
         cotizacion.transito_max,
         cotizacion.contingencia,
+        cotizacion.pais_destino,
+        cotizacion.tipo_operacion,
     ]
 
 

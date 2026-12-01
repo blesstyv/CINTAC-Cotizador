@@ -16,6 +16,7 @@ from .models import (
     Tarifa,
     TiempoTransito,
     TipoContenedor,
+    clasificar_operacion,
 )
 
 from .serializers import (
@@ -614,6 +615,11 @@ def cotizar_operacion(
                 .puerto_destino
                 .nombre,
 
+            pais_destino=ruta.puerto_destino.pais,
+            tipo_operacion=clasificar_operacion(
+                ruta.puerto_origen.pais, ruta.puerto_destino.pais
+            ),
+
             tipo_ruta=
                 ruta.tipo_ruta,
 
@@ -755,6 +761,9 @@ def cotizar_operacion(
 
             "pais":
                 ruta.puerto_origen.pais,
+
+            "paisDestino": cotizacion.pais_destino,
+            "tipoOperacion": cotizacion.tipo_operacion,
 
             "tipoRuta":
                 ruta.tipo_ruta,
