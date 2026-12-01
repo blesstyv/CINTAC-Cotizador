@@ -16,6 +16,7 @@ from .models import (
     Tarifa,
     TiempoTransito,
     TipoContenedor,
+    clasificar_operacion,
 )
 
 from .serializers import (
@@ -28,6 +29,7 @@ from .serializers import (
 from .services.calculo_cotizacion import (
     ConversionNoDisponible,
     calcular_totales_finales,
+    desglose_costos_adicionales,
     normalizar_valor_carga,
     redondear_clp,
 )
@@ -528,6 +530,19 @@ def cotizar_operacion(
                 status.HTTP_400_BAD_REQUEST,
         )
 
+    costos = {}
+    for campo in ("flete_local", "gastos_puerto"):
+        try:
+            costos[campo] = normalizar_valor_carga(
+                datos.get(campo), datos.get(f"moneda_{campo}", "USD"),
+                tipo_cambio=tipo_cambio,
+            )
+        except ConversionNoDisponible:
+            return Response(
+                {campo: ["No hay tipo de cambio disponible. Ingrese el costo en USD."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
     totales = calcular_totales_finales(
         total_min,
         total_max,
@@ -535,6 +550,7 @@ def cotizar_operacion(
         total_min_clp,
         total_max_clp,
         tipo_cambio,
+        costos_adicionales=tuple(costos.values()),
     )
 
     fecha_tipo_cambio = (
@@ -613,6 +629,11 @@ def cotizar_operacion(
                 ruta
                 .puerto_destino
                 .nombre,
+
+            pais_destino=ruta.puerto_destino.pais,
+            tipo_operacion=clasificar_operacion(
+                ruta.puerto_origen.pais, ruta.puerto_destino.pais
+            ),
 
             tipo_ruta=
                 ruta.tipo_ruta,
@@ -698,6 +719,13 @@ def cotizar_operacion(
             valor_carga_ingresado=
                 valor_carga.ingresado,
 
+            flete_local=costos["flete_local"].usd,
+            flete_local_ingresado=costos["flete_local"].ingresado,
+            flete_local_moneda=costos["flete_local"].moneda,
+            gastos_puerto=costos["gastos_puerto"].usd,
+            gastos_puerto_ingresado=costos["gastos_puerto"].ingresado,
+            gastos_puerto_moneda=costos["gastos_puerto"].moneda,
+
             conversion_disponible=
                 conversion_disponible,
 
@@ -755,6 +783,9 @@ def cotizar_operacion(
 
             "pais":
                 ruta.puerto_origen.pais,
+
+            "paisDestino": cotizacion.pais_destino,
+            "tipoOperacion": cotizacion.tipo_operacion,
 
             "tipoRuta":
                 ruta.tipo_ruta,
@@ -884,6 +915,8 @@ def cotizar_operacion(
 
             "valorCargaIngresado":
                 str(valor_carga.ingresado),
+
+            **desglose_costos_adicionales(cotizacion),
 
             "totalFinalMin":
                 str(totales.total_final_min),

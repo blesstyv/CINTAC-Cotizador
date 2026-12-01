@@ -10,6 +10,8 @@ import "./HistorialCotizaciones.css";
 
 
 const FILTROS_INICIALES = {
+  referencia: "",
+  operacion: "",
   usuario_id: "",
   origen: "",
   destino: "",
@@ -814,6 +816,31 @@ function HistorialCotizaciones({
               aplicarFiltros
             }
           >
+            <div className="history-filter-field">
+              <label htmlFor="filtro-referencia">N.º de referencia</label>
+              <input
+                id="filtro-referencia"
+                type="text"
+                inputMode="numeric"
+                maxLength={20}
+                placeholder="Ej: 1"
+                value={filtros.referencia}
+                onChange={(event) => actualizarFiltro("referencia", event.target.value)}
+              />
+            </div>
+            <div className="history-filter-field">
+              <label htmlFor="filtro-operacion">Tipo de operación</label>
+              <select
+                id="filtro-operacion"
+                value={filtros.operacion}
+                onChange={(event) => actualizarFiltro("operacion", event.target.value)}
+              >
+                <option value="">Todas</option>
+                <option value="IMPORTACION">Importación</option>
+                <option value="EXPORTACION">Exportación</option>
+                <option value="OTRA">Otra operación</option>
+              </select>
+            </div>
             {
               puedeVerTodas &&
               (
@@ -1392,9 +1419,9 @@ function HistorialCotizaciones({
                   </strong>
 
                   <small>
-                    {
-                      detalle.paisOrigen
-                    }
+                    {detalle.paisOrigen}
+                    {detalle.paisDestino ? ` → ${detalle.paisDestino}` : ""}
+                    {detalle.tipoOperacion === "IMPORTACION" ? " · Importación" : detalle.tipoOperacion === "EXPORTACION" ? " · Exportación" : ""}
 
                     {" · "}
 
@@ -1489,6 +1516,23 @@ function HistorialCotizaciones({
                 </div>
 
 
+                {[
+                  {label: "FLETE LOCAL", monto: detalle.fleteLocalIngresado, usd: detalle.fleteLocal, moneda: detalle.monedaFleteLocal},
+                  {label: "GASTOS PORTUARIOS", monto: detalle.gastosPuertoIngresado, usd: detalle.gastosPuerto, moneda: detalle.monedaGastosPuerto},
+                ].filter((costo) => Number(costo.monto) > 0).map((costo) => (
+                  <div className="history-detail-block" key={costo.label}>
+                    <span>{costo.label}</span>
+                    <strong>{costo.moneda === "CLP" ? `${formatearNumero(costo.monto, 2)} CLP` : `US$ ${formatearMontoUSD(costo.usd)}`}</strong>
+                    <small>{costo.moneda === "CLP" ? `Equivale a US$ ${formatearMontoUSD(costo.usd)}` : "Costo por operación"}</small>
+                  </div>
+                ))}
+                {(Number(detalle.fleteLocalIngresado) > 0 || Number(detalle.gastosPuertoIngresado) > 0) && (
+                  <div className="history-detail-block">
+                    <span>COSTO LOGÍSTICO USD</span>
+                    <strong>US$ {formatearMontoUSD(detalle.totalLogisticoMin)}{Number(detalle.totalLogisticoMin) !== Number(detalle.totalLogisticoMax) && ` – ${formatearMontoUSD(detalle.totalLogisticoMax)}`}</strong>
+                    <small>Flete marítimo, flete local y gastos portuarios</small>
+                  </div>
+                )}
                 {
                   tieneValorCarga(detalle) && (
                     <div className="history-detail-block">
@@ -1546,7 +1590,7 @@ function HistorialCotizaciones({
                   <small>
                     {
                       tieneValorCarga(detalle)
-                        ? `Flete US$ ${formatearUSD(detalle.totalMin)} - US$ ${formatearUSD(detalle.totalMax)} + valor de carga`
+                        ? "Costo logístico + valor de la mercancía"
                         : detalle.esSugerida
                           ? (
                             "Opción sugerida por el cotizador"

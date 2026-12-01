@@ -23,6 +23,7 @@ from .models import (
 
 from .services.calculo_cotizacion import (
     redondear_clp,
+    desglose_costos_adicionales,
     totales_finales_de_cotizacion,
 )
 
@@ -75,6 +76,7 @@ def _totales_finales(
     )
 
     return {
+        **desglose_costos_adicionales(cotizacion),
         "incluyeValorCarga":
             cotizacion.valor_carga_ingresado > 0,
 
@@ -150,6 +152,9 @@ def _serializar_cotizacion(
 
         "destino":
             cotizacion.destino,
+
+        "paisDestino": cotizacion.pais_destino,
+        "tipoOperacion": cotizacion.tipo_operacion,
 
         "tipoRuta":
             cotizacion.tipo_ruta,
@@ -428,6 +433,26 @@ def filtrar_historial(request):
             usuario_id=usuario_id
         )
 
+    referencia = _texto_param(request, "referencia")
+    if referencia:
+        numero = referencia.removeprefix("#")
+        if (
+            not numero.isascii()
+            or not numero.isdecimal()
+            or len(numero) > 19
+            or not 1 <= int(numero) <= 9223372036854775807
+        ):
+            raise FiltroHistorialInvalido(
+                "La referencia debe ser un número entero positivo."
+            )
+        consulta = consulta.filter(pk=int(numero))
+
+    operacion = _texto_param(request, "operacion")
+    if operacion:
+        if operacion not in {"IMPORTACION", "EXPORTACION", "OTRA"}:
+            raise FiltroHistorialInvalido("El tipo de operación no es válido.")
+        consulta = consulta.filter(tipo_operacion=operacion)
+
     origen = _texto_param(request, "origen")
 
     if origen:
@@ -656,11 +681,24 @@ ENCABEZADOS_CSV = [
     "Tránsito mínimo (días)",
     "Tránsito máximo (días)",
     "Contingencia (días)",
+    "País destino",
+    "Tipo de operación",
+    "Flete local ingresado",
+    "Moneda flete local",
+    "Flete local USD",
+    "Gastos portuarios ingresados",
+    "Moneda gastos portuarios",
+    "Gastos portuarios USD",
+    "Total logístico mínimo USD",
+    "Total logístico máximo USD",
+    "Total logístico mínimo CLP",
+    "Total logístico máximo CLP",
 ]
 
 
 def _fila_csv(cotizacion):
     totales = totales_finales_de_cotizacion(cotizacion)
+    desglose = desglose_costos_adicionales(cotizacion)
 
     return [
         cotizacion.id,
@@ -697,6 +735,18 @@ def _fila_csv(cotizacion):
         cotizacion.transito_min,
         cotizacion.transito_max,
         cotizacion.contingencia,
+        cotizacion.pais_destino,
+        cotizacion.tipo_operacion,
+        cotizacion.flete_local_ingresado,
+        cotizacion.flete_local_moneda,
+        cotizacion.flete_local,
+        cotizacion.gastos_puerto_ingresado,
+        cotizacion.gastos_puerto_moneda,
+        cotizacion.gastos_puerto,
+        Decimal(desglose["totalLogisticoMin"]),
+        Decimal(desglose["totalLogisticoMax"]),
+        Decimal(desglose["totalLogisticoMinCLP"]) if desglose["totalLogisticoMinCLP"] is not None else None,
+        Decimal(desglose["totalLogisticoMaxCLP"]) if desglose["totalLogisticoMaxCLP"] is not None else None,
     ]
 
 
