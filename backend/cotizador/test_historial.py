@@ -688,8 +688,8 @@ class HistorialCotizacionesTests(
         self.assertEqual(cotizacion.gastos_puerto_ingresado, Decimal("25000"))
         detalle = self.client.get(f"/api/historial/{cotizacion.pk}/")
         self.assertEqual(detalle.status_code, 200)
-        self.assertEqual(Decimal(detalle.data["totalFinalMin"]), Decimal("3475"))
-        self.assertEqual(Decimal(detalle.data["totalLogisticoMin"]), Decimal("3425"))
+        self.assertEqual(Decimal(detalle.data["cotizacion"]["totalFinalMin"]), Decimal("3475"))
+        self.assertEqual(Decimal(detalle.data["cotizacion"]["totalLogisticoMin"]), Decimal("3425"))
 
     def test_costos_negativos_rechazados(self):
         respuesta = self.client.post("/api/cotizar/", {

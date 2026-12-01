@@ -17,6 +17,11 @@
 - Se utilizan el mismo tipo de cambio y los valores originales CLP para evitar doble conversión. Desglose y CSV incluyen costos y subtotal logístico.
 - Validación del lado servidor y pruebas de suma, persistencia, negativos y falta de tipo de cambio.
 
+## Validación preliminar
+
+- Bloque de operaciones y referencias (commit 80e6a76): checks de frontend y backend aprobados en GitHub Actions.
+- Bloque de costos: pendiente confirmar CI sobre el último commit y realizar pruebas de actualización y respaldo antes de integrar.
+
 ## Pendientes de la entrega integral
 
 - Optimización mixta 20/40 pies con pruebas de capacidad, costo y rendimiento.

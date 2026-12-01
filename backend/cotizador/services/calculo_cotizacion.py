@@ -225,9 +225,9 @@ def totales_finales_de_cotizacion(cotizacion) -> TotalesFinales:
 def costos_guardados(cotizacion):
     return tuple(
         ValorCarga(
-            getattr(cotizacion, f"{campo}_ingresado"),
-            getattr(cotizacion, f"{campo}_moneda"),
-            getattr(cotizacion, campo),
+            getattr(cotizacion, f"{campo}_ingresado", CERO),
+            getattr(cotizacion, f"{campo}_moneda", "USD"),
+            getattr(cotizacion, campo, CERO),
         )
         for campo in ("flete_local", "gastos_puerto")
     )

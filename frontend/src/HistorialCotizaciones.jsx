@@ -1518,7 +1518,7 @@ function HistorialCotizaciones({
 
                 {[
                   {label: "FLETE LOCAL", monto: detalle.fleteLocalIngresado, usd: detalle.fleteLocal, moneda: detalle.monedaFleteLocal},
-                  {label: "GASTOS PORTUARIOS", monto: detalle.gastosPuertoIngresados ?? detalle.gastosPuertoIngresado, usd: detalle.gastosPuerto, moneda: detalle.monedaGastosPuerto},
+                  {label: "GASTOS PORTUARIOS", monto: detalle.gastosPuertoIngresado, usd: detalle.gastosPuerto, moneda: detalle.monedaGastosPuerto},
                 ].filter((costo) => Number(costo.monto) > 0).map((costo) => (
                   <div className="history-detail-block" key={costo.label}>
                     <span>{costo.label}</span>
