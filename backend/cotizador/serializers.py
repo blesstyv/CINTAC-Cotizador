@@ -199,6 +199,8 @@ class RutaSerializer(
 class OpcionesOperacionSerializer(
     StrictSerializer
 ):
+    incluir_mixta = serializers.BooleanField(required=False, default=False)
+
     ruta_id = serializers.IntegerField(
         min_value=1,
         error_messages={
@@ -407,6 +409,16 @@ class CotizacionOperacionSerializer(
         self,
         value,
     ):
+        if value == "MX":
+            codigos = set(TipoContenedor.objects.filter(
+                codigo__in=["20", "40"], activo=True
+            ).values_list("codigo", flat=True))
+            if codigos != {"20", "40"}:
+                raise serializers.ValidationError(
+                    "La combinación mixta requiere ambos tipos de contenedor activos."
+                )
+            return value
+
         existe = (
             TipoContenedor.objects
             .filter(
@@ -442,7 +454,15 @@ class CotizacionOperacionSerializer(
             "tipo_contenedor"
         )
 
-        if (
+        if ruta_id is not None and tipo_contenedor == "MX":
+            codigos = set(Tarifa.objects.filter(
+                ruta_id=ruta_id, tipo_contenedor__in=["20", "40"]
+            ).values_list("tipo_contenedor", flat=True))
+            if codigos != {"20", "40"}:
+                raise serializers.ValidationError({
+                    "tipo_contenedor": ["La combinación mixta requiere ambas tarifas en la ruta."]
+                })
+        elif (
             ruta_id is not None
             and tipo_contenedor
         ):
