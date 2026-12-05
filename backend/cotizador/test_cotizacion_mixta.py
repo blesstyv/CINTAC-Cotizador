@@ -96,10 +96,16 @@ class CotizacionMixtaAPITests(BaseCotizadorTestCase):
 
     def test_fallo_detalle_revierte_cotizacion(self):
         with patch.object(DetalleCotizacionContenedor.objects, "bulk_create",
-                          side_effect=RuntimeError("fallo sintetico")):
-            with self.assertRaises(RuntimeError):
-                self.cotizar(tipo_contenedor="MX")
+                          side_effect=RuntimeError("fallo sintetico")) as guardar:
+            respuesta = self.cotizar(tipo_contenedor="MX")
+
+        guardar.assert_called_once()
+        self.assertEqual(respuesta.status_code, 500)
+        self.assertEqual(respuesta.data, {
+            "detail": "Ocurrió un error interno. La operación no se completó.",
+        })
         self.assertFalse(Cotizacion.objects.exists())
+        self.assertFalse(DetalleCotizacionContenedor.objects.exists())
 
     def test_usuario_ajeno_no_ve_detalle(self):
         respuesta = self.cotizar(tipo_contenedor="MX")
