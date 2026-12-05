@@ -1152,3 +1152,44 @@ class OperacionDatosMaestros(models.Model):
             f"{self.usuario_username} - "
             f"{self.get_estado_display()}"
         )
+
+
+class DetalleCotizacionContenedor(models.Model):
+    cotizacion = models.ForeignKey(
+        Cotizacion,
+        on_delete=models.CASCADE,
+        related_name="detalle_contenedores",
+    )
+    tipo_contenedor = models.CharField(max_length=2)
+    nombre_contenedor = models.CharField(max_length=50)
+    capacidad_tn = models.DecimalField(max_digits=6, decimal_places=2)
+    cantidad = models.PositiveBigIntegerField()
+    tarifa_min = models.DecimalField(max_digits=12, decimal_places=2)
+    tarifa_max = models.DecimalField(max_digits=12, decimal_places=2)
+    total_min = models.DecimalField(max_digits=20, decimal_places=2)
+    total_max = models.DecimalField(max_digits=20, decimal_places=2)
+    fuente_tarifa = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        ordering = ["tipo_contenedor"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["cotizacion", "tipo_contenedor"],
+                name="detalle_cot_tipo_unico",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(cantidad__gte=1),
+                name="detalle_cot_cantidad_positiva",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(tarifa_max__gte=models.F("tarifa_min")),
+                name="detalle_cot_tarifa_rango",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(total_max__gte=models.F("total_min")),
+                name="detalle_cot_total_rango",
+            ),
+        ]
+
+    def __str__(self):
+        return f"Cotización #{self.cotizacion_id} - {self.cantidad} x {self.tipo_contenedor}"
