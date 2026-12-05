@@ -1,5 +1,6 @@
 import csv
 import io
+import json
 
 from datetime import datetime
 from decimal import Decimal
@@ -111,10 +112,39 @@ def _totales_finales(
     }
 
 
+def _detalle_mixto(cotizacion):
+    if cotizacion.tipo_contenedor != "MX":
+        return []
+    return [{
+        "codigo": detalle.tipo_contenedor,
+        "nombre": detalle.nombre_contenedor,
+        "capacidadTN": str(detalle.capacidad_tn),
+        "cantidad": detalle.cantidad,
+        "tarifaMin": str(detalle.tarifa_min),
+        "tarifaMax": str(detalle.tarifa_max),
+        "totalMin": str(detalle.total_min),
+        "totalMax": str(detalle.total_max),
+        "fuente": detalle.fuente_tarifa,
+    } for detalle in cotizacion.detalle_contenedores.all()]
+
+
+def _capacidad_mixta(detalles):
+    return sum(
+        (Decimal(d["capacidadTN"]) * d["cantidad"] for d in detalles),
+        Decimal(0),
+    )
+
+
 def _serializar_cotizacion(
     cotizacion,
 ):
+    detalles = _detalle_mixto(cotizacion)
+    es_mixta = cotizacion.tipo_contenedor == "MX"
     return {
+        **({
+            "detalleContenedores": detalles,
+            "capacidadTotalTN": str(_capacidad_mixta(detalles)),
+        } if es_mixta else {}),
         "id":
             cotizacion.id,
 
@@ -178,25 +208,16 @@ def _serializar_cotizacion(
             .nombre_contenedor,
 
         "capacidadTN":
-            str(
-                cotizacion
-                .capacidad_tn
-            ),
+            None if es_mixta else str(cotizacion.capacidad_tn),
 
         "cantidad":
             cotizacion.cantidad,
 
         "tarifaMin":
-            str(
-                cotizacion
-                .tarifa_min
-            ),
+            None if es_mixta else str(cotizacion.tarifa_min),
 
         "tarifaMax":
-            str(
-                cotizacion
-                .tarifa_max
-            ),
+            None if es_mixta else str(cotizacion.tarifa_max),
 
         "totalMin":
             str(
@@ -387,6 +408,7 @@ def filtrar_historial(request):
         .select_related(
             "usuario"
         )
+        .prefetch_related("detalle_contenedores")
         .all()
     )
 
@@ -470,7 +492,7 @@ def filtrar_historial(request):
     contenedor = _texto_param(request, "contenedor")
 
     if contenedor:
-        if contenedor not in {"20", "40"}:
+        if contenedor not in {"20", "40", "MX"}:
             raise FiltroHistorialInvalido(
                 "El filtro de contenedor no es válido."
             )
@@ -693,12 +715,16 @@ ENCABEZADOS_CSV = [
     "Total logístico máximo USD",
     "Total logístico mínimo CLP",
     "Total logístico máximo CLP",
+    "Capacidad total mixta (TN)",
+    "Detalle contenedores mixtos",
 ]
 
 
 def _fila_csv(cotizacion):
     totales = totales_finales_de_cotizacion(cotizacion)
     desglose = desglose_costos_adicionales(cotizacion)
+    detalles = _detalle_mixto(cotizacion)
+    es_mixta = cotizacion.tipo_contenedor == "MX"
 
     return [
         cotizacion.id,
@@ -712,10 +738,10 @@ def _fila_csv(cotizacion):
         cotizacion.tipo_ruta,
         cotizacion.peso_tn,
         cotizacion.nombre_contenedor,
-        cotizacion.capacidad_tn,
+        None if es_mixta else cotizacion.capacidad_tn,
         cotizacion.cantidad,
-        cotizacion.tarifa_min,
-        cotizacion.tarifa_max,
+        None if es_mixta else cotizacion.tarifa_min,
+        None if es_mixta else cotizacion.tarifa_max,
         cotizacion.total_min,
         cotizacion.total_max,
         cotizacion.valor_carga_ingresado,
@@ -747,6 +773,8 @@ def _fila_csv(cotizacion):
         Decimal(desglose["totalLogisticoMax"]),
         Decimal(desglose["totalLogisticoMinCLP"]) if desglose["totalLogisticoMinCLP"] is not None else None,
         Decimal(desglose["totalLogisticoMaxCLP"]) if desglose["totalLogisticoMaxCLP"] is not None else None,
+        _capacidad_mixta(detalles) if es_mixta else None,
+        json.dumps(detalles, ensure_ascii=False) if es_mixta else "",
     ]
 
 
@@ -822,6 +850,7 @@ def historial_cotizacion_detalle(
         .select_related(
             "usuario"
         )
+        .prefetch_related("detalle_contenedores")
         .filter(
             id=cotizacion_id
         )
