@@ -5,6 +5,7 @@ from pathlib import Path
 
 import django
 from playwright.sync_api import expect, sync_playwright
+from openpyxl import load_workbook
 
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
 django.setup()
@@ -12,7 +13,7 @@ django.setup()
 from django.contrib.auth import get_user_model
 from django.db import connection
 from django.core.management import call_command
-from cotizador.models import PerfilUsuario
+from cotizador.models import PerfilUsuario, Cotizacion, Tarifa
 
 BASE = "http://127.0.0.1:5173"
 PASSWORD = "CintacE2E-ci-only-2026!"
@@ -132,6 +133,44 @@ def verificar_historial(page, referencia):
     assert len(json.loads(filas[0]["Detalle contenedores mixtos"])) == 2
 
 
+def verificar_importador(page, descarga, referencia):
+    libro = load_workbook(descarga.path())
+    hoja = libro["Tarifas Referencia"]
+    hoja.append(["San Antonio|Callao", "San Antonio", "Chile", "Callao", "Peru",
+                 "Directo", 910, 910, 980, 980, 3, 5, "Prueba E2E"])
+    from io import BytesIO
+    archivo = BytesIO()
+    libro.save(archivo)
+    libro.close()
+    page.locator("#archivo-datos-cintac").set_input_files({
+        "name": "prueba-e2e.xlsx",
+        "mimeType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "buffer": archivo.getvalue(),
+    })
+    with page.expect_response(lambda r: r.url.endswith("/administracion/validar-excel/")) as evento:
+        page.get_by_role("button", name="VALIDAR ARCHIVO", exact=True).click()
+    respuesta = evento.value
+    assert respuesta.status == 200, respuesta.text()
+    resumen = respuesta.json()["resumenCambios"]
+    assert resumen["modificadas"] == 1 and resumen["nuevas"] == 0
+    page.once("dialog", lambda dialog: dialog.accept())
+    with page.expect_response(lambda r: r.url.endswith("/administracion/importar-excel/")) as evento:
+        page.get_by_role("button", name="APLICAR ACTUALIZACIÓN", exact=True).click()
+    respuesta = evento.value
+    assert respuesta.status == 200, respuesta.text()
+    operacion = respuesta.json()["operacionId"]
+    filtro = dict(ruta__puerto_origen__nombre="San Antonio",
+                  ruta__puerto_destino__nombre="Callao", tipo_contenedor="20")
+    assert Tarifa.objects.get(**filtro).valor_minimo == 910
+    assert Cotizacion.objects.get(pk=referencia).total_final_min == 3100
+    page.once("dialog", lambda dialog: dialog.accept())
+    with page.expect_response(lambda r: r.url.endswith(f"/operaciones/{operacion}/restaurar/")) as evento:
+        page.get_by_role("button", name=f"Restaurar el estado anterior a la operación {operacion}", exact=True).click()
+    assert evento.value.status == 200, evento.value.text()
+    assert Tarifa.objects.get(**filtro).valor_minimo == 900
+    assert Cotizacion.objects.get(pk=referencia).total_final_min == 3100
+
+
 def main():
     preparar()
     evidencia = Path(os.environ.get("E2E_ARTIFACTS", "../e2e-artifacts"))
@@ -153,6 +192,7 @@ def main():
             with page.expect_download() as evento:
                 page.get_by_role("button", name="DESCARGAR PLANTILLA", exact=True).click()
             assert evento.value.suggested_filename == "CINTAC_Plantilla_Rutas.xlsx"
+            verificar_importador(page, evento.value, referencia)
             page.get_by_role("button", name="CERRAR SESIÓN", exact=True).click()
             iniciar(page, "e2e_encargado")
             page.get_by_role("button", name="ADMINISTRACIÓN", exact=True).click()
