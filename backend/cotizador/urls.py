@@ -8,6 +8,7 @@ from .auth_views import (
 
 from .gestion_views import (
     importar_excel,
+    plantilla_excel,
     operaciones_datos_maestros,
     restaurar_datos_maestros,
     resumen_datos_maestros,
@@ -103,6 +104,12 @@ urlpatterns = [
         "administracion/resumen/",
         resumen_datos_maestros,
         name="administracion-resumen",
+    ),
+
+    path(
+        "administracion/plantilla-excel/",
+        plantilla_excel,
+        name="administracion-plantilla-excel",
     ),
 
     path(
