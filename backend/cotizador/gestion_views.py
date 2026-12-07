@@ -1,9 +1,13 @@
 import logging
+from io import BytesIO
 
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from django.db import transaction
+from django.http import HttpResponse
+from openpyxl import Workbook
+from openpyxl.styles import Font, PatternFill
 
 from rest_framework import status
 from rest_framework.decorators import (
@@ -43,6 +47,8 @@ from .services.datos_maestros import (
 
 from .services.identidad_puertos import PuertoAmbiguo
 from .services.importador_datos import (
+    COLUMNAS_INTERNACIONALES,
+    NOMBRE_HOJA,
     ErrorImportacionExcel,
     aplicar_importacion,
     crear_respaldo_sqlite,
@@ -51,6 +57,47 @@ from .services.importador_datos import (
 
 
 logger = logging.getLogger("cotizador.administracion")
+
+
+@api_view(["GET"])
+@permission_classes([PuedeGestionarDatos])
+def plantilla_excel(request):
+    libro = Workbook()
+    hoja = libro.active
+    hoja.title = NOMBRE_HOJA
+    hoja.append(COLUMNAS_INTERNACIONALES)
+    hoja.freeze_panes = "A2"
+    for celda in hoja[1]:
+        celda.font = Font(bold=True, color="FFFFFF")
+        celda.fill = PatternFill("solid", fgColor="45494C")
+        hoja.column_dimensions[celda.column_letter].width = max(18, len(celda.value) + 3)
+
+    instrucciones = libro.create_sheet("Instrucciones")
+    instrucciones.column_dimensions["A"].width = 110
+    for texto in (
+        "Plantilla CINTAC - datos maestros internacionales",
+        "Complete una fila por ruta en la hoja Tarifas Referencia.",
+        "Clave: Puerto Origen|Puerto Destino (exactamente como se escriben en sus columnas).",
+        "País de origen y país de destino son obligatorios.",
+        "Tipo de ruta: Directo, Transbordo o Directo / Transbordo.",
+        "Tarifas en USD, mayores que cero, con hasta dos decimales; máximo >= mínimo.",
+        "Tránsitos: días enteros positivos; máximo >= mínimo.",
+        "Fuente: indique el origen y vigencia de la tarifa autorizada.",
+        "Valide el archivo y revise los cambios antes de aplicar la actualización.",
+        "La plantilla no contiene tarifas reales ni registros de producción.",
+    ):
+        instrucciones.append([texto])
+    instrucciones["A1"].font = Font(bold=True)
+    salida = BytesIO()
+    libro.save(salida)
+    libro.close()
+    respuesta = HttpResponse(
+        salida.getvalue(),
+        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+    respuesta["Content-Disposition"] = 'attachment; filename="CINTAC_Plantilla_Rutas.xlsx"'
+    respuesta["Cache-Control"] = "no-store"
+    return respuesta
 
 
 def _nombre_seguro(archivo):
