@@ -1,13 +1,14 @@
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
 from cotizador.models import (
-    Puerto,
     Ruta,
     Tarifa,
     TiempoTransito,
     TipoContenedor,
 )
+
+from cotizador.services.identidad_puertos import PuertoAmbiguo, obtener_o_crear_puerto
 
 
 DATOS = [
@@ -229,8 +230,20 @@ class Command(BaseCommand):
         "operacionales de los contenedores."
     )
 
+    def add_arguments(self, parser):
+        parser.add_argument(
+            "--solo-faltantes",
+            action="store_true",
+            help="Completa el catálogo sin modificar capacidades, nombres ni estados existentes.",
+        )
+
     @transaction.atomic
     def handle(self, *args, **options):
+        guardar_contenedor = (
+            TipoContenedor.objects.get_or_create
+            if options["solo_faltantes"]
+            else TipoContenedor.objects.update_or_create
+        )
         creados = {
             "contenedores": 0,
             "puertos": 0,
@@ -250,7 +263,7 @@ class Command(BaseCommand):
             "transitos": 0,
         }
 
-        _, creado = TipoContenedor.objects.update_or_create(
+        _, creado = guardar_contenedor(
             codigo="20",
             defaults={
                 "nombre": "Contenedor 20'",
@@ -261,10 +274,10 @@ class Command(BaseCommand):
 
         if creado:
             creados["contenedores"] += 1
-        else:
+        elif not options["solo_faltantes"]:
             actualizados["contenedores"] += 1
 
-        _, creado = TipoContenedor.objects.update_or_create(
+        _, creado = guardar_contenedor(
             codigo="40",
             defaults={
                 "nombre": "Contenedor 40'",
@@ -275,24 +288,24 @@ class Command(BaseCommand):
 
         if creado:
             creados["contenedores"] += 1
-        else:
+        elif not options["solo_faltantes"]:
             actualizados["contenedores"] += 1
 
         for dato in DATOS:
-            origen, creado = Puerto.objects.get_or_create(
-                nombre=dato["origen"],
-                pais=dato["pais"],
-            )
+            try:
+                origen, creado = obtener_o_crear_puerto(dato["origen"], dato["pais"])
+            except PuertoAmbiguo as error:
+                raise CommandError(str(error)) from error
 
             if creado:
                 creados["puertos"] += 1
             else:
                 existentes["puertos"] += 1
 
-            destino, creado = Puerto.objects.get_or_create(
-                nombre=dato["destino"],
-                pais="Chile",
-            )
+            try:
+                destino, creado = obtener_o_crear_puerto(dato["destino"], "Chile")
+            except PuertoAmbiguo as error:
+                raise CommandError(str(error)) from error
 
             if creado:
                 creados["puertos"] += 1
