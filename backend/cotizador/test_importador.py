@@ -18,6 +18,7 @@ from cotizador.models import (
 
 from cotizador.services.importador_datos import (
     COLUMNAS_ESPERADAS,
+    COLUMNAS_INTERNACIONALES,
     ErrorImportacionExcel,
     aplicar_importacion,
     validar_archivo_excel,
@@ -658,3 +659,63 @@ class ImportadorExcelTests(TestCase):
             TipoContenedor.objects.count(),
             0,
         )
+
+    def fila_internacional(self, origen, pais_origen, destino, pais_destino):
+        return [
+            f"{origen}|{destino}", origen, pais_origen, destino, pais_destino,
+            "Directo", 900, 900, 970, 970, 3, 5, "Prueba sintetica",
+        ]
+
+    def test_formato_legado_conserva_destino_chile(self):
+        filas = validar_archivo_excel(self.crear_excel())
+        self.assertEqual(filas[0].pais_destino, "Chile")
+
+    def test_importa_exportacion_y_ruta_inversa(self):
+        archivo = self.crear_excel(
+            encabezados=COLUMNAS_INTERNACIONALES,
+            filas=[
+                self.fila_internacional("Puerto Chile", "Chile", "Puerto Peru", "Peru"),
+                self.fila_internacional("Puerto Peru", "Peru", "Puerto Chile", "Chile"),
+            ],
+        )
+        filas = validar_archivo_excel(archivo)
+        aplicar_importacion(filas)
+        for origen, destino in (("Chile", "Peru"), ("Peru", "Chile")):
+            ruta = Ruta.objects.get(puerto_origen__pais=origen, puerto_destino__pais=destino)
+            self.assertEqual(ruta.tarifas.count(), 2)
+        self.assertEqual(Ruta.objects.count(), 2)
+        aplicar_importacion(filas)
+        self.assertEqual(Ruta.objects.count(), 2)
+
+    def test_pais_destino_explicito_no_puede_estar_vacio(self):
+        archivo = self.crear_excel(
+            encabezados=COLUMNAS_INTERNACIONALES,
+            filas=[self.fila_internacional("Puerto Chile", "Chile", "Puerto Peru", "")],
+        )
+        with self.assertRaises(ErrorImportacionExcel):
+            validar_archivo_excel(archivo)
+
+    def test_pais_destino_no_admite_formula(self):
+        archivo = self.crear_excel(
+            encabezados=COLUMNAS_INTERNACIONALES,
+            filas=[self.fila_internacional("Puerto Chile", "Chile", "Puerto Peru", "=1+1")],
+        )
+        with self.assertRaises(ErrorImportacionExcel):
+            validar_archivo_excel(archivo)
+
+    def test_vista_previa_distingue_destinos_homonimos(self):
+        from cotizador.services.datos_maestros import comparar_con_estado_actual
+
+        fila_chile = self.fila_internacional("Puerto X", "China", "Puerto Y", "Chile")
+        fila_peru = self.fila_internacional("Puerto X", "China", "Puerto Y", "Peru")
+
+        def validar(fila):
+            return validar_archivo_excel(self.crear_excel(
+                encabezados=COLUMNAS_INTERNACIONALES, filas=[fila],
+            ))
+
+        aplicar_importacion(validar(fila_chile))
+        detalle, resumen = comparar_con_estado_actual(validar(fila_peru))
+        self.assertEqual(resumen["nuevas"], 1)
+        self.assertEqual(resumen["conservadas"], 1)
+        self.assertEqual(detalle[0]["paisDestino"], "Peru")
