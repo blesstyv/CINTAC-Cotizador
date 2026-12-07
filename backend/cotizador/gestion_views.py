@@ -41,6 +41,7 @@ from .services.datos_maestros import (
     resumir_estado,
 )
 
+from .services.identidad_puertos import PuertoAmbiguo
 from .services.importador_datos import (
     ErrorImportacionExcel,
     aplicar_importacion,
@@ -336,7 +337,7 @@ def validar_excel(
                 status.HTTP_200_OK,
         )
 
-    except ErrorImportacionExcel as error:
+    except (ErrorImportacionExcel, PuertoAmbiguo) as error:
         return Response(
             {
                 "valido":
@@ -508,7 +509,7 @@ def importar_excel(
                 status.HTTP_200_OK,
         )
 
-    except ErrorImportacionExcel as error:
+    except (ErrorImportacionExcel, PuertoAmbiguo) as error:
         return Response(
             {
                 "importado":
