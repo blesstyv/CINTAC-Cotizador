@@ -134,11 +134,11 @@ def verificar_historial(page, referencia):
 
 
 def verificar_importador(page, descarga, referencia):
-    libro = load_workbook(descarga.path())
+    from io import BytesIO
+    libro = load_workbook(BytesIO(Path(descarga.path()).read_bytes()))
     hoja = libro["Tarifas Referencia"]
     hoja.append(["San Antonio|Callao", "San Antonio", "Chile", "Callao", "Peru",
                  "Directo", 910, 910, 980, 980, 3, 5, "Prueba E2E"])
-    from io import BytesIO
     archivo = BytesIO()
     libro.save(archivo)
     libro.close()
