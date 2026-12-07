@@ -1,6 +1,7 @@
 import csv
 import json
 import os
+from ipaddress import ip_address, ip_network
 from pathlib import Path
 
 import django
@@ -31,7 +32,8 @@ def preparar():
     with connection.cursor() as cursor:
         cursor.execute("SELECT current_database(), inet_server_addr()")
         nombre, servidor = cursor.fetchone()
-    if nombre != "cintac_e2e" or str(servidor) != "127.0.0.1":
+    redes_ci = tuple(ip_network(red) for red in ("127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
+    if nombre != "cintac_e2e" or servidor is None or not any(ip_address(str(servidor)) in red for red in redes_ci):
         raise RuntimeError("Conexión de prueba no verificada.")
     call_command("cargar_datos", solo_faltantes=True)
     call_command("incorporar_rutas_callao")
