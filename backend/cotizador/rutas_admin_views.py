@@ -32,6 +32,7 @@ from .models import (
 )
 from .permissions import PuedeGestionarDatos
 from .serializers import StrictSerializer
+from .services.identidad_puertos import PuertoAmbiguo, clave_puerto, obtener_o_crear_puerto
 from .services.datos_maestros import (
     capturar_estado,
     registrar_operacion,
@@ -173,9 +174,8 @@ class CrearRutaSerializer(StrictSerializer):
         _validar_rangos(attrs)
 
         mismo_puerto = (
-            attrs["origen"].casefold() == attrs["destino"].casefold()
-            and attrs["pais_origen"].casefold()
-            == attrs["pais_destino"].casefold()
+            clave_puerto(attrs["origen"], attrs["pais_origen"])
+            == clave_puerto(attrs["destino"], attrs["pais_destino"])
         )
 
         if mismo_puerto:
@@ -270,16 +270,7 @@ def _representar_ruta(ruta):
 
 
 def _obtener_puerto(nombre, pais):
-    """Reutiliza un puerto existente sin distinguir mayúsculas."""
-    puerto = Puerto.objects.filter(
-        nombre__iexact=nombre,
-        pais__iexact=pais,
-    ).first()
-
-    if puerto is not None:
-        return puerto, False
-
-    return Puerto.objects.create(nombre=nombre, pais=pais), True
+    return obtener_o_crear_puerto(nombre, pais)
 
 
 def _guardar_tarifa(ruta, codigo, minimo, maximo):
@@ -314,6 +305,9 @@ def rutas_admin(request):
 
     try:
         return _crear_ruta(request, serializer.validated_data)
+
+    except PuertoAmbiguo as error:
+        return Response({"detail": str(error)}, status=status.HTTP_409_CONFLICT)
 
     except IntegrityError:
         # Dos personas crearon la misma ruta al mismo tiempo: la
