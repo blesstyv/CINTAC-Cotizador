@@ -1,4 +1,6 @@
 from io import BytesIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from openpyxl import load_workbook
 from rest_framework.test import APIClient
@@ -32,11 +34,11 @@ class PlantillaExcelEVA4Tests(BaseEva3):
             "San Antonio|Callao", "San Antonio", "Chile", "Callao", "Perú",
             "Directo", 900, 900, 970, 970, 3, 5, "Prueba sintetica",
         ])
-        salida = BytesIO()
-        libro.save(salida)
-        libro.close()
-        salida.seek(0)
-        filas = validar_archivo_excel(salida)
+        with TemporaryDirectory() as temporal:
+            archivo = Path(temporal) / "plantilla.xlsx"
+            libro.save(archivo)
+            libro.close()
+            filas = validar_archivo_excel(archivo)
         self.assertEqual(len(filas), 1)
         self.assertEqual(filas[0].pais_destino, "Perú")
         self.assertEqual((Puerto.objects.count(), Ruta.objects.count(), Tarifa.objects.count()), antes)
