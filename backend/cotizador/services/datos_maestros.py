@@ -170,6 +170,7 @@ def comparar_con_estado_actual(filas):
             ruta.puerto_origen.nombre,
             ruta.puerto_origen.pais,
             ruta.puerto_destino.nombre,
+            ruta.puerto_destino.pais,
         ): ruta
         for ruta in rutas
     }
@@ -184,7 +185,7 @@ def comparar_con_estado_actual(filas):
     }
 
     for fila in filas:
-        clave = (fila.origen, fila.pais_origen, fila.destino)
+        clave = (fila.origen, fila.pais_origen, fila.destino, fila.pais_destino)
         vistas.add(clave)
         ruta = indice.get(clave)
 
@@ -205,6 +206,8 @@ def comparar_con_estado_actual(filas):
                     "fila": fila.numero_fila,
                     "origen": fila.origen,
                     "destino": fila.destino,
+                    "paisDestino": fila.pais_destino,
+                    "paisOrigen": fila.pais_origen,
                     "estado": "nueva",
                     "cambios": [
                         {
@@ -260,6 +263,8 @@ def comparar_con_estado_actual(filas):
                 "fila": fila.numero_fila,
                 "origen": fila.origen,
                 "destino": fila.destino,
+                    "paisDestino": fila.pais_destino,
+                    "paisOrigen": fila.pais_origen,
                 "estado": estado,
                 "cambios": cambios,
             }
