@@ -69,8 +69,28 @@ def seleccionar_puerto(page, selector, nombre):
     page.locator(selector).select_option(candidatos[0])
 
 
+def cotizar_importacion(page):
+    page.locator("#tipo-operacion").select_option("IMPORTACION")
+    expect(page.locator("#origen option")).to_have_count(9)
+    seleccionar_puerto(page, "#origen", "Shanghai")
+    expect(page.locator("#destino option")).to_have_count(3)
+    seleccionar_puerto(page, "#destino", "San Antonio")
+    page.get_by_label("Unidad de peso").select_option("tn")
+    page.locator("#peso-carga").fill("23")
+    expect(page.locator(".recommendation-option[aria-pressed=true]")).to_contain_text("20")
+    with page.expect_response(lambda r: r.url.endswith("/api/cotizar/") and r.request.method == "POST") as evento:
+        page.get_by_role("button", name="COTIZAR OPERACIÓN").click()
+    respuesta = evento.value
+    assert respuesta.status == 200, respuesta.text()
+    datos = respuesta.json()
+    assert datos["tipoContenedor"] == "20"
+    expect(page.locator("#titulo-resultado-cintac")).to_contain_text(str(datos["historialId"]))
+    page.get_by_role("button", name="NUEVA COTIZACIÓN", exact=True).click()
+
+
 def cotizar_exportacion(page):
     page.locator("#tipo-operacion").select_option("EXPORTACION")
+    expect(page.locator("#origen option")).to_have_count(3)
     seleccionar_puerto(page, "#origen", "San Antonio")
     seleccionar_puerto(page, "#destino", "Callao")
     page.get_by_label("Unidad de peso").select_option("tn")
@@ -125,6 +145,7 @@ def main():
         page.on("pageerror", lambda error: errores.append(str(error)))
         try:
             iniciar(page, "e2e_admin")
+            cotizar_importacion(page)
             referencia = cotizar_exportacion(page)
             verificar_historial(page, referencia)
             page.get_by_role("button", name="VOLVER AL COTIZADOR", exact=True).click()
@@ -133,9 +154,16 @@ def main():
                 page.get_by_role("button", name="DESCARGAR PLANTILLA", exact=True).click()
             assert evento.value.suggested_filename == "CINTAC_Plantilla_Rutas.xlsx"
             page.get_by_role("button", name="CERRAR SESIÓN", exact=True).click()
+            iniciar(page, "e2e_encargado")
+            page.get_by_role("button", name="ADMINISTRACIÓN", exact=True).click()
+            expect(page.get_by_role("button", name="DESCARGAR PLANTILLA", exact=True)).to_be_visible()
+            expect(page.get_by_role("heading", name="Gestión de usuarios")).to_have_count(0)
+            page.get_by_role("button", name="CERRAR SESIÓN", exact=True).click()
             iniciar(page, "e2e_usuario")
             expect(page.get_by_role("button", name="ADMINISTRACIÓN", exact=True)).to_have_count(0)
-            page.get_by_role("button", name="HISTORIAL", exact=True).click()
+            with page.expect_response(lambda r: "/api/historial/" in r.url and r.request.method == "GET") as evento:
+                page.get_by_role("button", name="HISTORIAL", exact=True).click()
+            assert evento.value.status == 200
             expect(page.get_by_role("button", name="VER DETALLE", exact=True)).to_have_count(0)
             assert not errores, errores
             print("E2E: cotizador, historial, CSV, plantilla y permisos aprobados.")
