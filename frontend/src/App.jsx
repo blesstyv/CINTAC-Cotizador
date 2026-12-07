@@ -293,6 +293,15 @@ function normalizarValorCarga(
 }
 
 
+function clavePuerto(nombre, pais) {
+  return JSON.stringify([nombre, pais || ""]);
+}
+
+function etiquetaPuerto(clave) {
+  const [nombre, pais] = JSON.parse(clave);
+  return pais ? `${nombre} (${pais})` : nombre;
+}
+
 function tipoOperacionDeRuta(ruta) {
   if (ruta.tipoOperacion) return ruta.tipoOperacion;
   const origen = String(ruta.pais || "").trim().toLowerCase();
@@ -1236,29 +1245,25 @@ function App() {
   const hayOtrasOperaciones = rutas.some((ruta) => tipoOperacionDeRuta(ruta) === "OTRA");
 
   const puertosOrigen = useMemo(
-    () => [...new Set(rutasOperacion.map((ruta) => ruta.origen))],
-    [rutasOperacion]
-  );
-
-  const paisesOrigenPorPuerto = useMemo(
-    () => Object.fromEntries(rutasOperacion.map((ruta) => [ruta.origen, ruta.pais])),
+    () => [...new Set(rutasOperacion.map((ruta) => clavePuerto(ruta.origen, ruta.pais)))],
     [rutasOperacion]
   );
 
   const puertosDestino = useMemo(
-    () => [...new Set(rutasOperacion.filter((ruta) => ruta.origen === origen).map((ruta) => ruta.destino))],
-    [rutasOperacion, origen]
-  );
-
-  const paisesDestinoPorPuerto = useMemo(
-    () => Object.fromEntries(rutasOperacion.filter((ruta) => ruta.origen === origen).map((ruta) => [ruta.destino, ruta.paisDestino])),
+    () => [...new Set(rutasOperacion
+      .filter((ruta) => clavePuerto(ruta.origen, ruta.pais) === origen)
+      .map((ruta) => clavePuerto(ruta.destino, ruta.paisDestino)))],
     [rutasOperacion, origen]
   );
 
   const rutaSeleccionada = useMemo(
-    () => rutasOperacion.find((ruta) => ruta.origen === origen && ruta.destino === destino) || null,
+    () => rutasOperacion.find((ruta) =>
+      clavePuerto(ruta.origen, ruta.pais) === origen &&
+      clavePuerto(ruta.destino, ruta.paisDestino) === destino
+    ) || null,
     [rutasOperacion, origen, destino]
   );
+
 
   useEffect(
     () => {
@@ -2436,12 +2441,7 @@ function App() {
                               puerto
                             }
                           >
-                            {puerto}
-                            {
-                              paisesOrigenPorPuerto[puerto]
-                                ? ` (${paisesOrigenPorPuerto[puerto]})`
-                                : ""
-                            }
+                            {etiquetaPuerto(puerto)}
                           </option>
                         )
                       )
@@ -2505,8 +2505,7 @@ function App() {
                               puerto
                             }
                           >
-                            {puerto}
-                            {paisesDestinoPorPuerto[puerto] ? ` (${paisesDestinoPorPuerto[puerto]})` : ""}
+                            {etiquetaPuerto(puerto)}
                           </option>
                         )
                       )
