@@ -1337,6 +1337,7 @@ function App() {
 
                             unidad_peso:
                               unidadPeso,
+                            incluir_mixta: true,
                           }),
 
                         signal:
@@ -1794,6 +1795,7 @@ function App() {
 
                   tipo_contenedor:
                     tipoContenedor,
+                  incluir_mixta: true,
 
                   contingencia:
                     contingenciaNumero,
@@ -2909,6 +2911,13 @@ function App() {
                                 </div>
 
 
+                                {opcion.codigo === "MX" && (
+                                  <small className="mixed-option-detail">
+                                    {opcion.detalleContenedores.map((d) => `${d.cantidad} × ${d.codigo}'`).join(" + ")}
+                                    {" · "}{formatearNumero(opcion.capacidadTotalTN)} TN
+                                  </small>
+                                )}
+
                                 <div className="option-price">
                                   US${" "}
                                   {
@@ -3168,17 +3177,9 @@ function App() {
                   </span>
 
                   <strong>
-                    {
-                      resultado.cantidad
-                    }
-
-                    {" × "}
-
-                    {
-                      resultado
-                        .tipoContenedor
-                    }
-                    &apos;
+                    {resultado.tipoContenedor === "MX"
+                      ? resultado.detalleContenedores.map((d) => `${d.cantidad} × ${d.codigo}'`).join(" + ")
+                      : `${resultado.cantidad} × ${resultado.tipoContenedor}'`}
                   </strong>
 
                   {
@@ -3276,13 +3277,9 @@ function App() {
                       }
 
                       <small className="cost-row-equivalent">
-                        Capacidad{" "}
-                        {
-                          formatearNumero(
-                            resultado.capacidadTN
-                          )
-                        }{" "}
-                        TN por contenedor
+                        {resultado.tipoContenedor === "MX"
+                          ? `Capacidad total: ${formatearNumero(resultado.capacidadTotalTN)} TN`
+                          : `Capacidad: ${formatearNumero(resultado.capacidadTN)} TN por contenedor`}
                       </small>
                     </dd>
                   </div>
@@ -3299,6 +3296,19 @@ function App() {
                     </dd>
                   </div>
 
+                  {resultado.tipoContenedor === "MX" ? (
+                    resultado.detalleContenedores.map((d) => (
+                      <div className="cost-row" key={d.codigo}>
+                        <dt>
+                          {d.cantidad} × {d.nombre}
+                          <small className="cost-row-note">
+                            {formatearNumero(d.capacidadTN)} TN por unidad · US$ {formatearMontoUSD(d.tarifaMin)} – {formatearMontoUSD(d.tarifaMax)} por unidad
+                          </small>
+                        </dt>
+                        <dd>US$ {formatearMontoUSD(d.totalMin)} – {formatearMontoUSD(d.totalMax)}</dd>
+                      </div>
+                    ))
+                  ) : (
                   <div className="cost-row">
                     <dt>
                       Tarifa por contenedor
@@ -3324,14 +3334,15 @@ function App() {
                       }
                     </dd>
                   </div>
+                  )}
 
                   <div className="cost-row">
                     <dt>
                       Flete total
                       <small className="cost-row-note">
-                        {
-                          resultado.cantidad
-                        }{" × "}tarifa por contenedor
+                        {resultado.tipoContenedor === "MX"
+                          ? "Suma de los subtotales por tipo"
+                          : `${resultado.cantidad} × tarifa por contenedor`}
                       </small>
                     </dt>
 
