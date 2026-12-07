@@ -539,6 +539,30 @@ function AdminDatos({
     };
 
 
+  const descargarPlantilla = async () => {
+    try {
+      const respuesta = await peticionAutenticada(
+        `${apiUrl}/administracion/plantilla-excel/`,
+        { method: "GET" }
+      );
+      if (!comprobarPermiso(respuesta)) return;
+      if (!respuesta.ok) {
+        setErrores(["No fue posible descargar la plantilla Excel."]);
+        return;
+      }
+      const url = URL.createObjectURL(await respuesta.blob());
+      const enlace = document.createElement("a");
+      enlace.href = url;
+      enlace.download = "CINTAC_Plantilla_Rutas.xlsx";
+      document.body.appendChild(enlace);
+      enlace.click();
+      enlace.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      setErrores(["No fue posible descargar la plantilla Excel."]);
+    }
+  };
+
   const validarExcel =
   async () => {
     if (
@@ -1047,6 +1071,14 @@ function AdminDatos({
                 hoja Tarifas Referencia.
               </p>
             </div>
+            <button
+              type="button"
+              className="admin-secondary-button"
+              onClick={descargarPlantilla}
+              disabled={validando || importando}
+            >
+              DESCARGAR PLANTILLA
+            </button>
           </div>
 
 
