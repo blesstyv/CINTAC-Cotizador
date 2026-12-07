@@ -1072,7 +1072,7 @@ function AdminDatos({
               />
 
               <small>
-                Formato permitido: .xlsx
+                Formato permitido: .xlsx. Para rutas internacionales, agregue la columna "Pais Destino" inmediatamente después de "Puerto Destino". El formato anterior conserva Chile como destino.
               </small>
             </div>
 
@@ -1357,7 +1357,7 @@ function AdminDatos({
                               <td>
                                 {
                                   fila.pais
-                                }
+                                }{" → "}{fila.paisDestino || "Chile"}
                               </td>
 
                               <td>
