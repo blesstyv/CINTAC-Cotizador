@@ -960,6 +960,7 @@ function HistorialCotizaciones({
                 <option value="40">
                   40&apos;
                 </option>
+                <option value="MX">Mixto 20' y 40'</option>
               </select>
             </div>
 
@@ -1231,15 +1232,9 @@ function HistorialCotizaciones({
                                 </td>
 
                                 <td>
-                                  {
-                                    cotizacion.cantidad
-                                  }{" "}
-                                  ×{" "}
-                                  {
-                                    cotizacion
-                                      .tipoContenedor
-                                  }
-                                  &apos;
+                                  {cotizacion.tipoContenedor === "MX"
+                                    ? (cotizacion.detalleContenedores || []).map((d) => `${d.cantidad} × ${d.codigo}'`).join(" + ") || `${cotizacion.cantidad} mixtos`
+                                    : `${cotizacion.cantidad} × ${cotizacion.tipoContenedor}'`}
                                 </td>
 
                                 <td>
@@ -1463,30 +1458,28 @@ function HistorialCotizaciones({
                   </span>
 
                   <strong>
-                    {
-                      detalle.cantidad
-                    }{" "}
-                    ×{" "}
-                    {
-                      detalle
-                        .tipoContenedor
-                    }
-                    &apos;
+                    {detalle.tipoContenedor === "MX"
+                      ? (detalle.detalleContenedores || []).map((d) => `${d.cantidad} × ${d.codigo}'`).join(" + ") || `${detalle.cantidad} mixtos`
+                      : `${detalle.cantidad} × ${detalle.tipoContenedor}'`}
                   </strong>
 
                   <small>
-                    Capacidad considerada:{" "}
-                    {
-                      formatearNumero(
-                        detalle.capacidadTN,
-                        2
-                      )
-                    }{" "}
-                    TN
+                    {detalle.tipoContenedor === "MX"
+                      ? `Capacidad total: ${formatearNumero(detalle.capacidadTotalTN, 2)} TN`
+                      : `Capacidad considerada: ${formatearNumero(detalle.capacidadTN, 2)} TN por unidad`}
                   </small>
                 </div>
 
 
+                {detalle.tipoContenedor === "MX" ? (
+                  (detalle.detalleContenedores || []).map((d) => (
+                    <div className="history-detail-block" key={d.codigo}>
+                      <span>{d.cantidad} × {d.nombre}</span>
+                      <strong>US$ {formatearUSD(d.totalMin)} – {formatearUSD(d.totalMax)}</strong>
+                      <small>Por unidad: US$ {formatearUSD(d.tarifaMin)} – {formatearUSD(d.tarifaMax)} · {formatearNumero(d.capacidadTN, 2)} TN</small>
+                    </div>
+                  ))
+                ) : (
                 <div className="history-detail-block">
                   <span>
                     TARIFA POR CONTENEDOR
@@ -1514,7 +1507,7 @@ function HistorialCotizaciones({
                     Valor mínimo y máximo por contenedor
                   </small>
                 </div>
-
+                )}
 
                 {[
                   {label: "FLETE LOCAL", monto: detalle.fleteLocalIngresado, usd: detalle.fleteLocal, moneda: detalle.monedaFleteLocal},
