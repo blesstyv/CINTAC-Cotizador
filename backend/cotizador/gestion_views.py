@@ -165,6 +165,8 @@ def _vista_previa(
 
                 "destino":
                     fila.destino,
+                "paisDestino":
+                    fila.pais_destino,
 
                 "tipoRuta":
                     fila.tipo_ruta,
