@@ -308,6 +308,10 @@ function etiquetaPuerto(clave) {
   return pais ? `${nombre} (${pais})` : nombre;
 }
 
+function ordenarPuertos(claves) {
+  return claves.sort((a, b) => etiquetaPuerto(a).localeCompare(etiquetaPuerto(b), "es", { sensitivity: "base" }));
+}
+
 function tipoOperacionDeRuta(ruta) {
   if (ruta.tipoOperacion) return ruta.tipoOperacion;
   const origen = String(ruta.pais || "").trim().toLowerCase();
@@ -1251,14 +1255,14 @@ function App() {
   const hayOtrasOperaciones = rutas.some((ruta) => tipoOperacionDeRuta(ruta) === "OTRA");
 
   const puertosOrigen = useMemo(
-    () => [...new Set(rutasOperacion.map((ruta) => clavePuerto(ruta.origen, ruta.pais)))],
+    () => ordenarPuertos([...new Set(rutasOperacion.map((ruta) => clavePuerto(ruta.origen, ruta.pais)))]),
     [rutasOperacion]
   );
 
   const puertosDestino = useMemo(
-    () => [...new Set(rutasOperacion
+    () => ordenarPuertos([...new Set(rutasOperacion
       .filter((ruta) => clavePuerto(ruta.origen, ruta.pais) === origen)
-      .map((ruta) => clavePuerto(ruta.destino, ruta.paisDestino)))],
+      .map((ruta) => clavePuerto(ruta.destino, ruta.paisDestino)))]),
     [rutasOperacion, origen]
   );
 
@@ -2386,6 +2390,11 @@ function App() {
                     <option value="EXPORTACION">Exportación</option>
                     {hayOtrasOperaciones && <option value="OTRA">Otra operación</option>}
                   </select>
+                  <small className="field-hint" role="status">
+                    {cargandoDatos ? "Cargando catálogo..." : rutasOperacion.length === 0
+                      ? "No hay rutas registradas para esta operación. Consulte al encargado de datos."
+                      : `${rutasOperacion.length} ${rutasOperacion.length === 1 ? "ruta disponible" : "rutas disponibles"}`}
+                  </small>
                 </div>
               </div>
               <div className="form-grid">
@@ -3287,6 +3296,13 @@ function App() {
                     </dd>
                   </div>
                   )}
+
+                  <div className="cost-row">
+                    <dt>Fuente de tarifa<small className="cost-row-note">Referencia registrada al cotizar; confirme su vigencia con COMEX.</small></dt>
+                    <dd>{resultado.tipoContenedor === "MX"
+                      ? [...new Set(resultado.detalleContenedores.map((d) => d.fuente).filter(Boolean))].join(" · ") || "No informada"
+                      : resultado.fuente || "No informada"}</dd>
+                  </div>
 
                   <div className="cost-row">
                     <dt>
