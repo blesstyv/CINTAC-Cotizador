@@ -15,6 +15,9 @@ from cotizador.models import (
 )
 
 
+from cotizador.services.identidad_puertos import clave_puerto, obtener_o_crear_puerto
+
+
 NOMBRE_HOJA = "Tarifas Referencia"
 
 PAIS_DESTINO_LEGADO = "Chile"
@@ -681,10 +684,8 @@ def validar_archivo_excel(
             if (
                 origen
                 and destino
-                and origen.casefold()
-                == destino.casefold()
                 and pais and pais_destino
-                and pais.casefold() == pais_destino.casefold()
+                and clave_puerto(origen, pais) == clave_puerto(destino, pais_destino)
             ):
                 errores.append(
                     (
@@ -746,10 +747,8 @@ def validar_archivo_excel(
                 and destino
             ):
                 identificador_ruta = (
-                    origen.casefold(),
-                    (pais or "").casefold(),
-                    destino.casefold(),
-                    (pais_destino or "").casefold(),
+                    *clave_puerto(origen, pais or ""),
+                    *clave_puerto(destino, pais_destino or ""),
                 )
 
                 if (
@@ -799,8 +798,8 @@ def validar_archivo_excel(
                     )
 
                     if (
-                        pais_anterior.casefold()
-                        != pais.casefold()
+                        clave_puerto(origen, pais_anterior)[1]
+                        != clave_puerto(origen, pais)[1]
                     ):
                         errores.append(
                             (
@@ -1001,30 +1000,14 @@ def aplicar_importacion(
     )
 
     for fila in filas:
-        origen, creado = (
-            Puerto.objects.get_or_create(
-                nombre=
-                    fila.origen,
-
-                pais=
-                    fila.pais_origen,
-            )
-        )
+        origen, creado = obtener_o_crear_puerto(fila.origen, fila.pais_origen)
 
         if creado:
             resumen[
                 "puertos_creados"
             ] += 1
 
-        destino, creado = (
-            Puerto.objects.get_or_create(
-                nombre=
-                    fila.destino,
-
-                pais=
-                    fila.pais_destino,
-            )
-        )
+        destino, creado = obtener_o_crear_puerto(fila.destino, fila.pais_destino)
 
         if creado:
             resumen[
