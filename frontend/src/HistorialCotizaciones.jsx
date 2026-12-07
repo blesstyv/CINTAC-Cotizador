@@ -21,6 +21,12 @@ const FILTROS_INICIALES = {
 };
 
 
+function formatearRango(minimo, maximo, formatear, prefijo) {
+  const desde = formatear(minimo);
+  const hasta = formatear(maximo);
+  return desde === hasta ? `${prefijo}${desde}` : `${prefijo}${desde} – ${prefijo}${hasta}`;
+}
+
 function formatearUSD(valor) {
   if (
     valor === null ||
@@ -1238,23 +1244,7 @@ function HistorialCotizaciones({
                                 </td>
 
                                 <td>
-                                  US${" "}
-                                  {
-                                    formatearMontoUSD(
-                                      cotizacion.totalFinalMin ??
-                                      cotizacion.totalMin
-                                    )
-                                  }
-
-                                  {" - "}
-
-                                  US${" "}
-                                  {
-                                    formatearMontoUSD(
-                                      cotizacion.totalFinalMax ??
-                                      cotizacion.totalMax
-                                    )
-                                  }
+                                  {formatearRango(cotizacion.totalFinalMin ?? cotizacion.totalMin, cotizacion.totalFinalMax ?? cotizacion.totalMax, formatearMontoUSD, "US$ ")}
                                 </td>
 
                                 <td>
@@ -1475,8 +1465,8 @@ function HistorialCotizaciones({
                   (detalle.detalleContenedores || []).map((d) => (
                     <div className="history-detail-block" key={d.codigo}>
                       <span>{d.cantidad} × {d.nombre}</span>
-                      <strong>US$ {formatearUSD(d.totalMin)} – {formatearUSD(d.totalMax)}</strong>
-                      <small>Por unidad: US$ {formatearUSD(d.tarifaMin)} – {formatearUSD(d.tarifaMax)} · {formatearNumero(d.capacidadTN, 2)} TN</small>
+                      <strong>{formatearRango(d.totalMin, d.totalMax, formatearMontoUSD, "US$ ")}</strong>
+                      <small>Por unidad: {formatearRango(d.tarifaMin, d.tarifaMax, formatearMontoUSD, "US$ ")} · {formatearNumero(d.capacidadTN, 2)} TN</small>
                     </div>
                   ))
                 ) : (
@@ -1561,23 +1551,7 @@ function HistorialCotizaciones({
                   </span>
 
                   <strong>
-                    US${" "}
-                    {
-                      formatearMontoUSD(
-                        detalle.totalFinalMin ??
-                        detalle.totalMin
-                      )
-                    }
-
-                    {" - "}
-
-                    US${" "}
-                    {
-                      formatearMontoUSD(
-                        detalle.totalFinalMax ??
-                        detalle.totalMax
-                      )
-                    }
+                    {formatearRango(detalle.totalFinalMin ?? detalle.totalMin, detalle.totalFinalMax ?? detalle.totalMax, formatearMontoUSD, "US$ ")}
                   </strong>
 
                   <small>
@@ -1635,22 +1609,7 @@ function HistorialCotizaciones({
                       ? (
                         <>
                           <strong>
-                            $
-                            {
-                              formatearCLP(
-                                detalle.totalFinalMinCLP ??
-                                detalle.totalMinCLP
-                              )
-                            }
-
-                            {" - $"}
-
-                            {
-                              formatearCLP(
-                                detalle.totalFinalMaxCLP ??
-                                detalle.totalMaxCLP
-                              )
-                            }
+                            {formatearRango(detalle.totalFinalMinCLP ?? detalle.totalMinCLP, detalle.totalFinalMaxCLP ?? detalle.totalMaxCLP, formatearCLP, "$")}
                           </strong>
 
                           <small>
