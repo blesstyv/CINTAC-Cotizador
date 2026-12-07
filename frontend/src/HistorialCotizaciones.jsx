@@ -1499,6 +1499,14 @@ function HistorialCotizaciones({
                 </div>
                 )}
 
+                <div className="history-detail-block">
+                  <span>FUENTE DE TARIFA</span>
+                  <strong>{detalle.tipoContenedor === "MX"
+                    ? [...new Set((detalle.detalleContenedores || []).map((d) => d.fuente).filter(Boolean))].join(" · ") || "No informada"
+                    : detalle.fuente || "No informada"}</strong>
+                  <small>Referencia conservada al generar la cotización</small>
+                </div>
+
                 {[
                   {label: "FLETE LOCAL", monto: detalle.fleteLocalIngresado, usd: detalle.fleteLocal, moneda: detalle.monedaFleteLocal},
                   {label: "GASTOS PORTUARIOS", monto: detalle.gastosPuertoIngresado, usd: detalle.gastosPuerto, moneda: detalle.monedaGastosPuerto},
