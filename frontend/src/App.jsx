@@ -293,6 +293,12 @@ function normalizarValorCarga(
 }
 
 
+function formatearRango(minimo, maximo, formatear, prefijo) {
+  const desde = formatear(minimo);
+  const hasta = formatear(maximo);
+  return desde === hasta ? `${prefijo}${desde}` : `${prefijo}${desde} – ${prefijo}${hasta}`;
+}
+
 function clavePuerto(nombre, pais) {
   return JSON.stringify([nombre, pais || ""]);
 }
@@ -2753,7 +2759,7 @@ function App() {
                   >
                     {
                       !incluirValorCarga
-                        ? "Desactivado: no se suma ningún cargo adicional (se considera 0). El flete no cambia."
+                        ? "Desactivado: no se suma el valor de la mercancía. El flete local y los gastos portuarios se mantienen."
                         : monedaValorCarga === "CLP"
                           ? "Se suma una sola vez al flete total. Formato chileno (300.000 o 1.250.000,50); se convierte a USD con el dólar de esta cotización. Vacío = 0."
                           : "Se suma una sola vez al flete total (no por contenedor). Vacío = 0."
@@ -2848,8 +2854,10 @@ function App() {
                                   opcion.codigo
                                 }
                                 type="button"
+                                aria-pressed={seleccionada}
                                 className={[
                                   "recommendation-option",
+                                  opcion.codigo === "MX" ? "mixed-option" : "",
 
                                   sugerida
                                     ? "suggested"
@@ -2918,21 +2926,7 @@ function App() {
                                 )}
 
                                 <div className="option-price">
-                                  US${" "}
-                                  {
-                                    formatearMontoUSD(
-                                      opcion.totalMin
-                                    )
-                                  }
-
-                                  {" - "}
-
-                                  US${" "}
-                                  {
-                                    formatearMontoUSD(
-                                      opcion.totalMax
-                                    )
-                                  }
+                                  {formatearRango(opcion.totalMin, opcion.totalMax, formatearMontoUSD, "US$ ")}
                                 </div>
                               </button>
                             );
@@ -3198,22 +3192,7 @@ function App() {
                 </span>
 
                 <strong>
-                  US${" "}
-                  {
-                    formatearMontoUSD(
-                      resultado.totalFinalMin ??
-                      resultado.totalMin
-                    )
-                  }
-
-                  {" – "}
-
-                  {
-                    formatearMontoUSD(
-                      resultado.totalFinalMax ??
-                      resultado.totalMax
-                    )
-                  }
+                  {formatearRango(resultado.totalFinalMin ?? resultado.totalMin, resultado.totalFinalMax ?? resultado.totalMax, formatearMontoUSD, "US$ ")}
                 </strong>
 
                 <small>
@@ -3230,20 +3209,7 @@ function App() {
                     <div className="result-clp-quick">
                       <span>Equivalente referencial en CLP</span>
                       <strong>
-                        $
-                        {
-                          formatearCLP(
-                            resultado.totalFinalMinCLP ??
-                            resultado.totalMinCLP
-                          )
-                        }
-                        {" – $"}
-                        {
-                          formatearCLP(
-                            resultado.totalFinalMaxCLP ??
-                            resultado.totalMaxCLP
-                          )
-                        }
+                        {formatearRango(resultado.totalFinalMinCLP ?? resultado.totalMinCLP, resultado.totalFinalMaxCLP ?? resultado.totalMaxCLP, formatearCLP, "$")}
                       </strong>
                     </div>
                   )
@@ -3301,10 +3267,10 @@ function App() {
                         <dt>
                           {d.cantidad} × {d.nombre}
                           <small className="cost-row-note">
-                            {formatearNumero(d.capacidadTN)} TN por unidad · US$ {formatearMontoUSD(d.tarifaMin)} – {formatearMontoUSD(d.tarifaMax)} por unidad
+                            {formatearNumero(d.capacidadTN)} TN por unidad · {formatearRango(d.tarifaMin, d.tarifaMax, formatearMontoUSD, "US$ ")} por unidad
                           </small>
                         </dt>
-                        <dd>US$ {formatearMontoUSD(d.totalMin)} – {formatearMontoUSD(d.totalMax)}</dd>
+                        <dd>{formatearRango(d.totalMin, d.totalMax, formatearMontoUSD, "US$ ")}</dd>
                       </div>
                     ))
                   ) : (
@@ -3317,20 +3283,7 @@ function App() {
                     </dt>
 
                     <dd>
-                      US${" "}
-                      {
-                        formatearMontoUSD(
-                          resultado.tarifaMin
-                        )
-                      }
-
-                      {" – "}
-
-                      {
-                        formatearMontoUSD(
-                          resultado.tarifaMax
-                        )
-                      }
+                      {formatearRango(resultado.tarifaMin, resultado.tarifaMax, formatearMontoUSD, "US$ ")}
                     </dd>
                   </div>
                   )}
@@ -3346,20 +3299,7 @@ function App() {
                     </dt>
 
                     <dd>
-                      US${" "}
-                      {
-                        formatearMontoUSD(
-                          resultado.totalMin
-                        )
-                      }
-
-                      {" – "}
-
-                      {
-                        formatearMontoUSD(
-                          resultado.totalMax
-                        )
-                      }
+                      {formatearRango(resultado.totalMin, resultado.totalMax, formatearMontoUSD, "US$ ")}
                     </dd>
                   </div>
 
@@ -3454,26 +3394,7 @@ function App() {
                       </span>
 
                       <strong>
-                        $
-                        {
-                          formatearCLP(
-                            resultado
-                              .totalFinalMinCLP ??
-                            resultado
-                              .totalMinCLP
-                          )
-                        }
-
-                        {" – $"}
-
-                        {
-                          formatearCLP(
-                            resultado
-                              .totalFinalMaxCLP ??
-                            resultado
-                              .totalMaxCLP
-                          )
-                        }
+                        {formatearRango(resultado.totalFinalMinCLP ?? resultado.totalMinCLP, resultado.totalFinalMaxCLP ?? resultado.totalMaxCLP, formatearCLP, "$")}
                       </strong>
 
 
