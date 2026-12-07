@@ -41,6 +41,17 @@ function formatearUSD(valor) {
 }
 
 
+function textoBusqueda(valor) {
+  return String(valor || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+}
+
+function rangoUSD(minimo, maximo) {
+  if (minimo == null || maximo == null) return "—";
+  const desde = formatearUSD(minimo);
+  const hasta = formatearUSD(maximo);
+  return desde === hasta ? desde : `${desde} – ${hasta}`;
+}
+
 // Convierte la respuesta de validación del backend en mensajes.
 function extraerErrores(datos) {
   if (!datos || typeof datos !== "object") {
@@ -145,6 +156,7 @@ function AdminRutas({
   const [mensaje, setMensaje] = useState("");
   const [guardando, setGuardando] = useState(false);
   const [busqueda, setBusqueda] = useState("");
+  const [filtroOperacion, setFiltroOperacion] = useState("TODAS");
 
   const guardadoEnCursoRef = useRef(false);
   const formularioRef = useRef(null);
@@ -372,15 +384,16 @@ function AdminRutas({
     ...new Set(rutas.map((ruta) => ruta.destino)),
   ].sort();
 
-  const texto = busqueda.trim().toLowerCase();
+  const texto = textoBusqueda(busqueda);
 
-  const rutasVisibles = texto
-    ? rutas.filter((ruta) =>
-      `${ruta.origen} ${ruta.paisOrigen} ${ruta.destino} ${ruta.paisDestino || ""}`
-        .toLowerCase()
-        .includes(texto)
-    )
-    : rutas;
+  const rutasVisibles = rutas.filter((ruta) => {
+    const origenChile = textoBusqueda(ruta.paisOrigen) === "chile";
+    const destinoChile = textoBusqueda(ruta.paisDestino || "Chile") === "chile";
+    const operacion = origenChile && !destinoChile ? "EXPORTACION"
+      : !origenChile && destinoChile ? "IMPORTACION" : "OTRA";
+    return (filtroOperacion === "TODAS" || filtroOperacion === operacion)
+      && textoBusqueda(`${ruta.origen} ${ruta.paisOrigen} ${ruta.destino} ${ruta.paisDestino || ""}`).includes(texto);
+  });
 
   const editando = modo === "editar";
 
@@ -642,6 +655,14 @@ function AdminRutas({
           }
           placeholder="Puerto o país"
         />
+        <label htmlFor="rutas-operacion">Tipo de operación</label>
+        <select id="rutas-operacion" value={filtroOperacion} onChange={(event) => setFiltroOperacion(event.target.value)}>
+          <option value="TODAS">Todas</option>
+          <option value="IMPORTACION">Importación</option>
+          <option value="EXPORTACION">Exportación</option>
+          <option value="OTRA">Otras</option>
+        </select>
+        <small role="status" className="admin-preview-note">{rutasVisibles.length} de {rutas.length} rutas</small>
       </div>
 
 
@@ -709,15 +730,11 @@ function AdminRutas({
                           <td>{ruta.tipoRuta}</td>
 
                           <td>
-                            {formatearUSD(ruta.tarifa20Min)}
-                            {" – "}
-                            {formatearUSD(ruta.tarifa20Max)}
+                            {rangoUSD(ruta.tarifa20Min, ruta.tarifa20Max)}
                           </td>
 
                           <td>
-                            {formatearUSD(ruta.tarifa40Min)}
-                            {" – "}
-                            {formatearUSD(ruta.tarifa40Max)}
+                            {rangoUSD(ruta.tarifa40Min, ruta.tarifa40Max)}
                           </td>
 
                           <td>
