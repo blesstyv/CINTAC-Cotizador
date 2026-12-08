@@ -1,4 +1,5 @@
 import csv
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from ipaddress import ip_address, ip_network
@@ -12,7 +13,7 @@ os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
 django.setup()
 
 from django.contrib.auth import get_user_model
-from django.db import connection
+from django.db import connection, connections
 from django.core.management import call_command
 from cotizador.models import PerfilUsuario, Cotizacion, Tarifa
 
@@ -135,6 +136,18 @@ def verificar_historial(page, referencia):
     assert len(json.loads(filas[0]["Detalle contenedores mixtos"])) == 2
 
 
+def verificar_persistencia_importador(filtro, referencia, tarifa_esperada):
+    def consultar():
+        try:
+            assert Tarifa.objects.get(**filtro).valor_minimo == tarifa_esperada
+            assert Cotizacion.objects.get(pk=referencia).total_final_min == 3100
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        executor.submit(consultar).result()
+
+
 def verificar_importador(page, descarga, referencia):
     from io import BytesIO
     libro = load_workbook(BytesIO(Path(descarga.path()).read_bytes()))
@@ -163,14 +176,12 @@ def verificar_importador(page, descarga, referencia):
     operacion = respuesta.json()["operacionId"]
     filtro = dict(ruta__puerto_origen__nombre="San Antonio",
                   ruta__puerto_destino__nombre="Callao", tipo_contenedor="20")
-    assert Tarifa.objects.get(**filtro).valor_minimo == 910
-    assert Cotizacion.objects.get(pk=referencia).total_final_min == 3100
+    verificar_persistencia_importador(filtro, referencia, 910)
     page.once("dialog", lambda dialog: dialog.accept())
     with page.expect_response(lambda r: r.url.endswith(f"/operaciones/{operacion}/restaurar/")) as evento:
         page.get_by_role("button", name=f"Restaurar el estado anterior a la operación {operacion}", exact=True).click()
     assert evento.value.status == 200, evento.value.text()
-    assert Tarifa.objects.get(**filtro).valor_minimo == 900
-    assert Cotizacion.objects.get(pk=referencia).total_final_min == 3100
+    verificar_persistencia_importador(filtro, referencia, 900)
 
 
 def main():
