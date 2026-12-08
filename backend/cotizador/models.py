@@ -6,6 +6,18 @@ from django.core.validators import MinValueValidator
 from django.db import models
 
 
+def clasificar_operacion(pais_origen, pais_destino):
+    origen = pais_origen.strip().casefold()
+    destino = pais_destino.strip().casefold()
+    if not origen or not destino:
+        return ""
+    if origen == "chile" and destino != "chile":
+        return "EXPORTACION"
+    if origen != "chile" and destino == "chile":
+        return "IMPORTACION"
+    return "OTRA"
+
+
 class PerfilUsuario(models.Model):
     class Rol(models.TextChoices):
         USUARIO = (
@@ -631,6 +643,24 @@ class Cotizacion(models.Model):
         db_index=True,
     )
 
+    pais_destino = models.CharField(
+        max_length=100,
+        blank=True,
+        default="",
+    )
+
+    tipo_operacion = models.CharField(
+        max_length=11,
+        choices=[
+            ("IMPORTACION", "Importación"),
+            ("EXPORTACION", "Exportación"),
+            ("OTRA", "Otra operación"),
+        ],
+        blank=True,
+        default="",
+        db_index=True,
+    )
+
     tipo_ruta = models.CharField(
         max_length=30,
     )
@@ -748,6 +778,14 @@ class Cotizacion(models.Model):
             "su equivalente en USD."
         ),
     )
+
+    flete_local = models.DecimalField(max_digits=20, decimal_places=2, default=Decimal("0.00"))
+    flete_local_ingresado = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal("0.00"))
+    flete_local_moneda = models.CharField(max_length=3, choices=[("USD", "Dólar estadounidense"), ("CLP", "Peso chileno")], default="USD")
+
+    gastos_puerto = models.DecimalField(max_digits=20, decimal_places=2, default=Decimal("0.00"))
+    gastos_puerto_ingresado = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal("0.00"))
+    gastos_puerto_moneda = models.CharField(max_length=3, choices=[("USD", "Dólar estadounidense"), ("CLP", "Peso chileno")], default="USD")
 
     conversion_disponible = models.BooleanField(
         default=False,
@@ -936,6 +974,23 @@ class Cotizacion(models.Model):
                 name="cot_total_final_max_ge_flete",
             ),
 
+            models.CheckConstraint(
+                condition=(
+                    models.Q(flete_local__gte=0, flete_local_ingresado__gte=0, flete_local_moneda__in=["USD", "CLP"])
+                    & (models.Q(flete_local_ingresado__gt=0) | models.Q(flete_local=0))
+                    & (models.Q(flete_local_moneda="CLP") | models.Q(flete_local=models.F("flete_local_ingresado")))
+                ),
+                name="cot_flete_local_coherente",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(gastos_puerto__gte=0, gastos_puerto_ingresado__gte=0, gastos_puerto_moneda__in=["USD", "CLP"])
+                    & (models.Q(gastos_puerto_ingresado__gt=0) | models.Q(gastos_puerto=0))
+                    & (models.Q(gastos_puerto_moneda="CLP") | models.Q(gastos_puerto=models.F("gastos_puerto_ingresado")))
+                ),
+                name="cot_gastos_puerto_coherente",
+            ),
+
             # Sin monto ingresado no puede existir cargo en USD.
             models.CheckConstraint(
                 condition=(
@@ -1097,3 +1152,44 @@ class OperacionDatosMaestros(models.Model):
             f"{self.usuario_username} - "
             f"{self.get_estado_display()}"
         )
+
+
+class DetalleCotizacionContenedor(models.Model):
+    cotizacion = models.ForeignKey(
+        Cotizacion,
+        on_delete=models.CASCADE,
+        related_name="detalle_contenedores",
+    )
+    tipo_contenedor = models.CharField(max_length=2)
+    nombre_contenedor = models.CharField(max_length=50)
+    capacidad_tn = models.DecimalField(max_digits=6, decimal_places=2)
+    cantidad = models.PositiveBigIntegerField()
+    tarifa_min = models.DecimalField(max_digits=12, decimal_places=2)
+    tarifa_max = models.DecimalField(max_digits=12, decimal_places=2)
+    total_min = models.DecimalField(max_digits=20, decimal_places=2)
+    total_max = models.DecimalField(max_digits=20, decimal_places=2)
+    fuente_tarifa = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        ordering = ["tipo_contenedor"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["cotizacion", "tipo_contenedor"],
+                name="detalle_cot_tipo_unico",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(cantidad__gte=1),
+                name="detalle_cot_cantidad_positiva",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(tarifa_max__gte=models.F("tarifa_min")),
+                name="detalle_cot_tarifa_rango",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(total_max__gte=models.F("total_min")),
+                name="detalle_cot_total_rango",
+            ),
+        ]
+
+    def __str__(self):
+        return f"Cotización #{self.cotizacion_id} - {self.cantidad} x {self.tipo_contenedor}"

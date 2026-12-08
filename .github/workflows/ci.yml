@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - render-production
+      - eva4/entrega-definitiva
   pull_request:
     branches:
       - main
@@ -106,3 +107,66 @@ jobs:
       - name: Compilar producción
         working-directory: frontend
         run: npm run build
+
+  acceptance-e2e:
+    if: github.event_name == 'pull_request'
+    needs: [backend, frontend]
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: cintac_e2e
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d cintac_e2e"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DJANGO_SECRET_KEY: ci-acceptance-secret-key-only-abcdefghijklmnopqrstuvwxyz-0123456789
+      DJANGO_DEBUG: "True"
+      DJANGO_ALLOWED_HOSTS: 127.0.0.1,localhost
+      CORS_ALLOWED_ORIGINS: http://127.0.0.1:5173
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/cintac_e2e
+      TOKEN_EXPIRATION_HOURS: "8"
+      VITE_API_URL: http://127.0.0.1:8000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Instalar dependencias y navegador
+        run: |
+          pip install -r backend/requirements.txt playwright
+          python -m playwright install --with-deps chromium
+          npm --prefix frontend ci
+          npm --prefix frontend run build
+      - name: Aplicar esquema de aceptación
+        working-directory: backend
+        run: python manage.py migrate --noinput
+      - name: Ejecutar aceptación con navegador real
+        run: |
+          mkdir -p e2e-artifacts
+          (cd backend && python manage.py runserver 127.0.0.1:8000 --noreload) > e2e-artifacts/backend.log 2>&1 &
+          npm --prefix frontend run preview -- --host 127.0.0.1 --port 5173 > e2e-artifacts/frontend.log 2>&1 &
+          for url in http://127.0.0.1:8000/health/ http://127.0.0.1:5173/; do
+            for i in $(seq 1 60); do
+              if curl --fail --silent "$url" > /dev/null; then break; fi
+              sleep 1
+            done
+            curl --fail --silent "$url" > /dev/null
+          done
+          cd backend
+          python e2e_eva4.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evidencia-aceptacion-eva4
+          path: e2e-artifacts/

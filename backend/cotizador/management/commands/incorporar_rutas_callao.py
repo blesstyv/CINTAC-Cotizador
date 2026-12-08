@@ -8,7 +8,8 @@ from decimal import Decimal
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
-from cotizador.models import Puerto, Ruta, Tarifa, TiempoTransito
+from cotizador.models import Ruta, Tarifa, TiempoTransito
+from cotizador.services.identidad_puertos import PuertoAmbiguo, buscar_puerto, obtener_o_crear_puerto
 
 
 DATOS = (
@@ -36,10 +37,10 @@ class Command(BaseCommand):
         # Resolver ambos orígenes ANTES de escribir: falla sin dejar
         # un Callao huérfano si falta algún puerto base.
         for nombre, pais in DATOS:
-            puerto = Puerto.objects.filter(
-                nombre__iexact=nombre,
-                pais__iexact=pais,
-            ).first()
+            try:
+                puerto = buscar_puerto(nombre, pais)
+            except PuertoAmbiguo as error:
+                raise CommandError(str(error)) from error
             if puerto is None:
                 raise CommandError(
                     f"Falta el puerto de origen {nombre}, {pais}. "
@@ -47,10 +48,10 @@ class Command(BaseCommand):
                 )
             origenes.append(puerto)
 
-        destino, creado_puerto = Puerto.objects.get_or_create(
-            nombre=DESTINO[0],
-            pais=DESTINO[1],
-        )
+        try:
+            destino, creado_puerto = obtener_o_crear_puerto(*DESTINO)
+        except PuertoAmbiguo as error:
+            raise CommandError(str(error)) from error
 
         nuevas = 0
         for origen in origenes:

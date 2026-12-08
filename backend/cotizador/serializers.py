@@ -7,6 +7,7 @@ from .models import (
     Tarifa,
     TiempoTransito,
     TipoContenedor,
+    clasificar_operacion,
 )
 
 
@@ -130,6 +131,13 @@ class RutaSerializer(
         read_only=True,
     )
 
+    tipoOperacion = serializers.SerializerMethodField()
+
+    def get_tipoOperacion(self, obj):
+        return clasificar_operacion(
+            obj.puerto_origen.pais, obj.puerto_destino.pais
+        )
+
     transitoMin = (
         serializers.SerializerMethodField()
     )
@@ -153,6 +161,7 @@ class RutaSerializer(
             "destino",
             "paisDestino",
             "tipoRuta",
+            "tipoOperacion",
             "transitoMin",
             "transitoMax",
             "tarifas",
@@ -190,6 +199,8 @@ class RutaSerializer(
 class OpcionesOperacionSerializer(
     StrictSerializer
 ):
+    incluir_mixta = serializers.BooleanField(required=False, default=False)
+
     ruta_id = serializers.IntegerField(
         min_value=1,
         error_messages={
@@ -361,6 +372,22 @@ class CotizacionOperacionSerializer(
         },
     )
 
+    flete_local = serializers.DecimalField(
+        max_digits=14, decimal_places=2, min_value=Decimal("0"),
+        required=False, allow_null=True, default=Decimal("0"),
+    )
+    moneda_flete_local = serializers.ChoiceField(
+        choices=["USD", "CLP"], required=False, default="USD",
+    )
+
+    gastos_puerto = serializers.DecimalField(
+        max_digits=14, decimal_places=2, min_value=Decimal("0"),
+        required=False, allow_null=True, default=Decimal("0"),
+    )
+    moneda_gastos_puerto = serializers.ChoiceField(
+        choices=["USD", "CLP"], required=False, default="USD",
+    )
+
     # Máximo de dígitos enteros permitidos por moneda.
     # USD: hasta 9.999.999.999,99
     # CLP: hasta 999.999.999.999,99
@@ -382,6 +409,16 @@ class CotizacionOperacionSerializer(
         self,
         value,
     ):
+        if value == "MX":
+            codigos = set(TipoContenedor.objects.filter(
+                codigo__in=["20", "40"], activo=True
+            ).values_list("codigo", flat=True))
+            if codigos != {"20", "40"}:
+                raise serializers.ValidationError(
+                    "La combinación mixta requiere ambos tipos de contenedor activos."
+                )
+            return value
+
         existe = (
             TipoContenedor.objects
             .filter(
@@ -417,7 +454,15 @@ class CotizacionOperacionSerializer(
             "tipo_contenedor"
         )
 
-        if (
+        if ruta_id is not None and tipo_contenedor == "MX":
+            codigos = set(Tarifa.objects.filter(
+                ruta_id=ruta_id, tipo_contenedor__in=["20", "40"]
+            ).values_list("tipo_contenedor", flat=True))
+            if codigos != {"20", "40"}:
+                raise serializers.ValidationError({
+                    "tipo_contenedor": ["La combinación mixta requiere ambas tarifas en la ruta."]
+                })
+        elif (
             ruta_id is not None
             and tipo_contenedor
         ):
@@ -471,5 +516,12 @@ class CotizacionOperacionSerializer(
                     ]
                 }
             )
+
+        for campo in ("flete_local", "gastos_puerto"):
+            monto = attrs.get(campo) or Decimal("0")
+            moneda_costo = attrs.get(f"moneda_{campo}", "USD")
+            if monto >= Decimal(10) ** self.DIGITOS_ENTEROS_VALOR_CARGA[moneda_costo]:
+                raise serializers.ValidationError({campo: ["El monto excede el formato permitido."]})
+            attrs[campo] = monto
 
         return attrs

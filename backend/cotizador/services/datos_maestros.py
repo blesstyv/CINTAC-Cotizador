@@ -31,6 +31,9 @@ from cotizador.models import (
 )
 
 
+from cotizador.services.identidad_puertos import buscar_puerto
+
+
 VERSION_INSTANTANEA = 1
 
 
@@ -167,9 +170,8 @@ def comparar_con_estado_actual(filas):
 
     indice = {
         (
-            ruta.puerto_origen.nombre,
-            ruta.puerto_origen.pais,
-            ruta.puerto_destino.nombre,
+            ruta.puerto_origen_id,
+            ruta.puerto_destino_id,
         ): ruta
         for ruta in rutas
     }
@@ -183,9 +185,13 @@ def comparar_con_estado_actual(filas):
         "conservadas": 0,
     }
 
+    catalogo = list(Puerto.objects.all())
     for fila in filas:
-        clave = (fila.origen, fila.pais_origen, fila.destino)
-        vistas.add(clave)
+        origen = buscar_puerto(fila.origen, fila.pais_origen, catalogo)
+        destino = buscar_puerto(fila.destino, fila.pais_destino, catalogo)
+        clave = (origen.pk, destino.pk) if origen and destino else None
+        if clave is not None:
+            vistas.add(clave)
         ruta = indice.get(clave)
 
         propuesto = {
@@ -205,6 +211,8 @@ def comparar_con_estado_actual(filas):
                     "fila": fila.numero_fila,
                     "origen": fila.origen,
                     "destino": fila.destino,
+                    "paisDestino": fila.pais_destino,
+                    "paisOrigen": fila.pais_origen,
                     "estado": "nueva",
                     "cambios": [
                         {
@@ -260,6 +268,8 @@ def comparar_con_estado_actual(filas):
                 "fila": fila.numero_fila,
                 "origen": fila.origen,
                 "destino": fila.destino,
+                    "paisDestino": fila.pais_destino,
+                    "paisOrigen": fila.pais_origen,
                 "estado": estado,
                 "cambios": cambios,
             }

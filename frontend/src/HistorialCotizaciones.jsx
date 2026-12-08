@@ -10,6 +10,8 @@ import "./HistorialCotizaciones.css";
 
 
 const FILTROS_INICIALES = {
+  referencia: "",
+  operacion: "",
   usuario_id: "",
   origen: "",
   destino: "",
@@ -18,6 +20,12 @@ const FILTROS_INICIALES = {
   hasta: "",
 };
 
+
+function formatearRango(minimo, maximo, formatear, prefijo) {
+  const desde = formatear(minimo);
+  const hasta = formatear(maximo);
+  return desde === hasta ? `${prefijo}${desde}` : `${prefijo}${desde} – ${prefijo}${hasta}`;
+}
 
 function formatearUSD(valor) {
   if (
@@ -814,6 +822,31 @@ function HistorialCotizaciones({
               aplicarFiltros
             }
           >
+            <div className="history-filter-field">
+              <label htmlFor="filtro-referencia">N.º de referencia</label>
+              <input
+                id="filtro-referencia"
+                type="text"
+                inputMode="numeric"
+                maxLength={20}
+                placeholder="Ej: 1"
+                value={filtros.referencia}
+                onChange={(event) => actualizarFiltro("referencia", event.target.value)}
+              />
+            </div>
+            <div className="history-filter-field">
+              <label htmlFor="filtro-operacion">Tipo de operación</label>
+              <select
+                id="filtro-operacion"
+                value={filtros.operacion}
+                onChange={(event) => actualizarFiltro("operacion", event.target.value)}
+              >
+                <option value="">Todas</option>
+                <option value="IMPORTACION">Importación</option>
+                <option value="EXPORTACION">Exportación</option>
+                <option value="OTRA">Otra operación</option>
+              </select>
+            </div>
             {
               puedeVerTodas &&
               (
@@ -933,6 +966,7 @@ function HistorialCotizaciones({
                 <option value="40">
                   40&apos;
                 </option>
+                <option value="MX">Mixto 20' y 40'</option>
               </select>
             </div>
 
@@ -1204,35 +1238,13 @@ function HistorialCotizaciones({
                                 </td>
 
                                 <td>
-                                  {
-                                    cotizacion.cantidad
-                                  }{" "}
-                                  ×{" "}
-                                  {
-                                    cotizacion
-                                      .tipoContenedor
-                                  }
-                                  &apos;
+                                  {cotizacion.tipoContenedor === "MX"
+                                    ? (cotizacion.detalleContenedores || []).map((d) => `${d.cantidad} × ${d.codigo}'`).join(" + ") || `${cotizacion.cantidad} mixtos`
+                                    : `${cotizacion.cantidad} × ${cotizacion.tipoContenedor}'`}
                                 </td>
 
                                 <td>
-                                  US${" "}
-                                  {
-                                    formatearMontoUSD(
-                                      cotizacion.totalFinalMin ??
-                                      cotizacion.totalMin
-                                    )
-                                  }
-
-                                  {" - "}
-
-                                  US${" "}
-                                  {
-                                    formatearMontoUSD(
-                                      cotizacion.totalFinalMax ??
-                                      cotizacion.totalMax
-                                    )
-                                  }
+                                  {formatearRango(cotizacion.totalFinalMin ?? cotizacion.totalMin, cotizacion.totalFinalMax ?? cotizacion.totalMax, formatearMontoUSD, "US$ ")}
                                 </td>
 
                                 <td>
@@ -1392,9 +1404,9 @@ function HistorialCotizaciones({
                   </strong>
 
                   <small>
-                    {
-                      detalle.paisOrigen
-                    }
+                    {detalle.paisOrigen}
+                    {detalle.paisDestino ? ` → ${detalle.paisDestino}` : ""}
+                    {detalle.tipoOperacion === "IMPORTACION" ? " · Importación" : detalle.tipoOperacion === "EXPORTACION" ? " · Exportación" : ""}
 
                     {" · "}
 
@@ -1436,30 +1448,28 @@ function HistorialCotizaciones({
                   </span>
 
                   <strong>
-                    {
-                      detalle.cantidad
-                    }{" "}
-                    ×{" "}
-                    {
-                      detalle
-                        .tipoContenedor
-                    }
-                    &apos;
+                    {detalle.tipoContenedor === "MX"
+                      ? (detalle.detalleContenedores || []).map((d) => `${d.cantidad} × ${d.codigo}'`).join(" + ") || `${detalle.cantidad} mixtos`
+                      : `${detalle.cantidad} × ${detalle.tipoContenedor}'`}
                   </strong>
 
                   <small>
-                    Capacidad considerada:{" "}
-                    {
-                      formatearNumero(
-                        detalle.capacidadTN,
-                        2
-                      )
-                    }{" "}
-                    TN
+                    {detalle.tipoContenedor === "MX"
+                      ? `Capacidad total: ${formatearNumero(detalle.capacidadTotalTN, 2)} TN`
+                      : `Capacidad considerada: ${formatearNumero(detalle.capacidadTN, 2)} TN por unidad`}
                   </small>
                 </div>
 
 
+                {detalle.tipoContenedor === "MX" ? (
+                  (detalle.detalleContenedores || []).map((d) => (
+                    <div className="history-detail-block" key={d.codigo}>
+                      <span>{d.cantidad} × {d.nombre}</span>
+                      <strong>{formatearRango(d.totalMin, d.totalMax, formatearMontoUSD, "US$ ")}</strong>
+                      <small>Por unidad: {formatearRango(d.tarifaMin, d.tarifaMax, formatearMontoUSD, "US$ ")} · {formatearNumero(d.capacidadTN, 2)} TN</small>
+                    </div>
+                  ))
+                ) : (
                 <div className="history-detail-block">
                   <span>
                     TARIFA POR CONTENEDOR
@@ -1487,8 +1497,33 @@ function HistorialCotizaciones({
                     Valor mínimo y máximo por contenedor
                   </small>
                 </div>
+                )}
 
+                <div className="history-detail-block">
+                  <span>FUENTE DE TARIFA</span>
+                  <strong>{detalle.tipoContenedor === "MX"
+                    ? [...new Set((detalle.detalleContenedores || []).map((d) => d.fuente).filter(Boolean))].join(" · ") || "No informada"
+                    : detalle.fuente || "No informada"}</strong>
+                  <small>Referencia conservada al generar la cotización</small>
+                </div>
 
+                {[
+                  {label: "FLETE LOCAL", monto: detalle.fleteLocalIngresado, usd: detalle.fleteLocal, moneda: detalle.monedaFleteLocal},
+                  {label: "GASTOS PORTUARIOS", monto: detalle.gastosPuertoIngresado, usd: detalle.gastosPuerto, moneda: detalle.monedaGastosPuerto},
+                ].filter((costo) => Number(costo.monto) > 0).map((costo) => (
+                  <div className="history-detail-block" key={costo.label}>
+                    <span>{costo.label}</span>
+                    <strong>{costo.moneda === "CLP" ? `${formatearNumero(costo.monto, 2)} CLP` : `US$ ${formatearMontoUSD(costo.usd)}`}</strong>
+                    <small>{costo.moneda === "CLP" ? `Equivale a US$ ${formatearMontoUSD(costo.usd)}` : "Costo por operación"}</small>
+                  </div>
+                ))}
+                {(Number(detalle.fleteLocalIngresado) > 0 || Number(detalle.gastosPuertoIngresado) > 0) && (
+                  <div className="history-detail-block">
+                    <span>COSTO LOGÍSTICO USD</span>
+                    <strong>US$ {formatearMontoUSD(detalle.totalLogisticoMin)}{Number(detalle.totalLogisticoMin) !== Number(detalle.totalLogisticoMax) && ` – ${formatearMontoUSD(detalle.totalLogisticoMax)}`}</strong>
+                    <small>Flete marítimo, flete local y gastos portuarios</small>
+                  </div>
+                )}
                 {
                   tieneValorCarga(detalle) && (
                     <div className="history-detail-block">
@@ -1524,29 +1559,13 @@ function HistorialCotizaciones({
                   </span>
 
                   <strong>
-                    US${" "}
-                    {
-                      formatearMontoUSD(
-                        detalle.totalFinalMin ??
-                        detalle.totalMin
-                      )
-                    }
-
-                    {" - "}
-
-                    US${" "}
-                    {
-                      formatearMontoUSD(
-                        detalle.totalFinalMax ??
-                        detalle.totalMax
-                      )
-                    }
+                    {formatearRango(detalle.totalFinalMin ?? detalle.totalMin, detalle.totalFinalMax ?? detalle.totalMax, formatearMontoUSD, "US$ ")}
                   </strong>
 
                   <small>
                     {
                       tieneValorCarga(detalle)
-                        ? `Flete US$ ${formatearUSD(detalle.totalMin)} - US$ ${formatearUSD(detalle.totalMax)} + valor de carga`
+                        ? "Costo logístico + valor de la mercancía"
                         : detalle.esSugerida
                           ? (
                             "Opción sugerida por el cotizador"
@@ -1598,22 +1617,7 @@ function HistorialCotizaciones({
                       ? (
                         <>
                           <strong>
-                            $
-                            {
-                              formatearCLP(
-                                detalle.totalFinalMinCLP ??
-                                detalle.totalMinCLP
-                              )
-                            }
-
-                            {" - $"}
-
-                            {
-                              formatearCLP(
-                                detalle.totalFinalMaxCLP ??
-                                detalle.totalMaxCLP
-                              )
-                            }
+                            {formatearRango(detalle.totalFinalMinCLP ?? detalle.totalMinCLP, detalle.totalFinalMaxCLP ?? detalle.totalMaxCLP, formatearCLP, "$")}
                           </strong>
 
                           <small>

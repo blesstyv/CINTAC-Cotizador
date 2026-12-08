@@ -15,9 +15,12 @@ from cotizador.models import (
 )
 
 
+from cotizador.services.identidad_puertos import clave_puerto, obtener_o_crear_puerto
+
+
 NOMBRE_HOJA = "Tarifas Referencia"
 
-PAIS_DESTINO = "Chile"
+PAIS_DESTINO_LEGADO = "Chile"
 
 TIPOS_RUTA_PERMITIDOS = {
     "Directo",
@@ -38,6 +41,12 @@ COLUMNAS_ESPERADAS = [
     "Transito Min (dias)",
     "Transito Max (dias)",
     "Fuente",
+]
+
+COLUMNAS_INTERNACIONALES = [
+    *COLUMNAS_ESPERADAS[:4],
+    "Pais Destino",
+    *COLUMNAS_ESPERADAS[4:],
 ]
 
 
@@ -65,6 +74,7 @@ class FilaTarifa:
     transito_min: int
     transito_max: int
     fuente: str
+    pais_destino: str = PAIS_DESTINO_LEGADO
 
 
 def _texto(valor):
@@ -434,10 +444,10 @@ def validar_archivo_excel(
             in hoja[1]
         ]
 
-        if (
-            encabezados
-            != COLUMNAS_ESPERADAS
-        ):
+        formato_internacional = encabezados == COLUMNAS_INTERNACIONALES
+        columnas = COLUMNAS_INTERNACIONALES if formato_internacional else COLUMNAS_ESPERADAS
+
+        if encabezados != columnas:
             errores = [
                 (
                     "La estructura de columnas "
@@ -460,7 +470,7 @@ def validar_archivo_excel(
                 in encabezados
                 if columna
                 and columna
-                not in COLUMNAS_ESPERADAS
+                not in COLUMNAS_INTERNACIONALES
             ]
 
             if faltantes:
@@ -501,7 +511,7 @@ def validar_archivo_excel(
             hoja.iter_rows(
                 min_row=2,
                 max_col=len(
-                    COLUMNAS_ESPERADAS
+                    columnas
                 ),
                 values_only=True,
             ),
@@ -515,6 +525,12 @@ def validar_archivo_excel(
             errores_antes = len(
                 errores
             )
+
+            if formato_internacional:
+                valor_pais_destino = fila[4]
+                fila = fila[:4] + fila[5:]
+            else:
+                valor_pais_destino = PAIS_DESTINO_LEGADO
 
             (
                 valor_clave,
@@ -565,6 +581,10 @@ def validar_archivo_excel(
                     numero_fila,
                     errores,
                 )
+            )
+
+            pais_destino = _validar_texto(
+                valor_pais_destino, "Pais Destino", numero_fila, errores
             )
 
             tipo_ruta = (
@@ -664,8 +684,8 @@ def validar_archivo_excel(
             if (
                 origen
                 and destino
-                and origen.casefold()
-                == destino.casefold()
+                and pais and pais_destino
+                and clave_puerto(origen, pais) == clave_puerto(destino, pais_destino)
             ):
                 errores.append(
                     (
@@ -727,8 +747,8 @@ def validar_archivo_excel(
                 and destino
             ):
                 identificador_ruta = (
-                    origen.casefold(),
-                    destino.casefold(),
+                    *clave_puerto(origen, pais or ""),
+                    *clave_puerto(destino, pais_destino or ""),
                 )
 
                 if (
@@ -778,8 +798,8 @@ def validar_archivo_excel(
                     )
 
                     if (
-                        pais_anterior.casefold()
-                        != pais.casefold()
+                        clave_puerto(origen, pais_anterior)[1]
+                        != clave_puerto(origen, pais)[1]
                     ):
                         errores.append(
                             (
@@ -876,6 +896,8 @@ def validar_archivo_excel(
 
                         destino=
                             destino,
+                        pais_destino=
+                            pais_destino,
 
                         tipo_ruta=
                             tipo_ruta,
@@ -978,30 +1000,14 @@ def aplicar_importacion(
     )
 
     for fila in filas:
-        origen, creado = (
-            Puerto.objects.get_or_create(
-                nombre=
-                    fila.origen,
-
-                pais=
-                    fila.pais_origen,
-            )
-        )
+        origen, creado = obtener_o_crear_puerto(fila.origen, fila.pais_origen)
 
         if creado:
             resumen[
                 "puertos_creados"
             ] += 1
 
-        destino, creado = (
-            Puerto.objects.get_or_create(
-                nombre=
-                    fila.destino,
-
-                pais=
-                    PAIS_DESTINO,
-            )
-        )
+        destino, creado = obtener_o_crear_puerto(fila.destino, fila.pais_destino)
 
         if creado:
             resumen[

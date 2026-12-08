@@ -3,6 +3,7 @@ from decimal import (
     ROUND_CEILING,
 )
 
+from django.db import transaction
 from django.db.models import Prefetch
 from django.shortcuts import get_object_or_404
 
@@ -12,10 +13,12 @@ from rest_framework.response import Response
 
 from .models import (
     Cotizacion,
+    DetalleCotizacionContenedor,
     Ruta,
     Tarifa,
     TiempoTransito,
     TipoContenedor,
+    clasificar_operacion,
 )
 
 from .serializers import (
@@ -28,9 +31,12 @@ from .serializers import (
 from .services.calculo_cotizacion import (
     ConversionNoDisponible,
     calcular_totales_finales,
+    desglose_costos_adicionales,
     normalizar_valor_carga,
     redondear_clp,
 )
+
+from .services.optimizar_contenedores import optimizar_combinacion_mixta
 
 from .services.tipo_cambio import (
     TipoCambioNoDisponible,
@@ -68,6 +74,7 @@ def convertir_peso(
 def obtener_opciones(
     ruta,
     peso_tn,
+    incluir_mixta=False,
 ):
     tipos = (
         TipoContenedor.objects
@@ -97,7 +104,7 @@ def obtener_opciones(
             contenedor.capacidad_tn
         )
 
-        if capacidad_tn <= 0:
+        if capacidad_tn <= 0 or contenedor.codigo == "MX":
             continue
 
         tarifa = tarifas.get(
@@ -180,6 +187,47 @@ def obtener_opciones(
                     total_max,
             }
         )
+
+    por_codigo = {opcion["codigo"]: opcion for opcion in opciones}
+    if incluir_mixta and {"20", "40"} <= por_codigo.keys():
+        veinte, cuarenta = por_codigo["20"], por_codigo["40"]
+        mixta = optimizar_combinacion_mixta(
+            peso_tn, veinte["capacidadTN"], cuarenta["capacidadTN"],
+            veinte["tarifaMin"], veinte["tarifaMax"],
+            cuarenta["tarifaMin"], cuarenta["tarifaMax"],
+        )
+        if mixta.total_max < Decimal("1e18"):
+            detalles = []
+            for opcion, cantidad in (
+                (veinte, mixta.cantidad_20), (cuarenta, mixta.cantidad_40)
+            ):
+                detalles.append({
+                    "codigo": opcion["codigo"],
+                    "nombre": opcion["nombre"],
+                    "capacidadTN": opcion["capacidadTN"],
+                    "cantidad": cantidad,
+                    "tarifaMin": opcion["tarifaMin"],
+                    "tarifaMax": opcion["tarifaMax"],
+                    "totalMin": str(Decimal(opcion["tarifaMin"]) * cantidad),
+                    "totalMax": str(Decimal(opcion["tarifaMax"]) * cantidad),
+                    "fuente": opcion["fuente"],
+                })
+            opciones.append({
+                "id": max(opcion["id"] for opcion in opciones) + 1,
+                "codigo": "MX",
+                "nombre": "Combinación 20 y 40 pies",
+                "capacidadTN": None,
+                "capacidadTotalTN": str(mixta.capacidad_total_tn),
+                "cantidad": mixta.cantidad_total,
+                "tarifaMin": None,
+                "tarifaMax": None,
+                "totalMin": str(mixta.total_min),
+                "totalMax": str(mixta.total_max),
+                "fuente": "Ver detalle por contenedor",
+                "detalleContenedores": detalles,
+                "_costoPromedio": mixta.costo_promedio,
+                "_totalMax": mixta.total_max,
+            })
 
     if not opciones:
         return (
@@ -332,6 +380,7 @@ def obtener_opciones_contenedor(
         obtener_opciones(
             ruta,
             peso_tn,
+            incluir_mixta=datos.get("incluir_mixta", False),
         )
     )
 
@@ -404,6 +453,10 @@ def cotizar_operacion(
         obtener_opciones(
             ruta,
             peso_tn,
+            incluir_mixta=(
+                datos.get("incluir_mixta", False)
+                or datos["tipo_contenedor"] == "MX"
+            ),
         )
     )
 
@@ -528,6 +581,19 @@ def cotizar_operacion(
                 status.HTTP_400_BAD_REQUEST,
         )
 
+    costos = {}
+    for campo in ("flete_local", "gastos_puerto"):
+        try:
+            costos[campo] = normalizar_valor_carga(
+                datos.get(campo), datos.get(f"moneda_{campo}", "USD"),
+                tipo_cambio=tipo_cambio,
+            )
+        except ConversionNoDisponible:
+            return Response(
+                {campo: ["No hay tipo de cambio disponible. Ingrese el costo en USD."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
     totales = calcular_totales_finales(
         total_min,
         total_max,
@@ -535,6 +601,7 @@ def cotizar_operacion(
         total_min_clp,
         total_max_clp,
         tipo_cambio,
+        costos_adicionales=tuple(costos.values()),
     )
 
     fecha_tipo_cambio = (
@@ -594,153 +661,202 @@ def cotizar_operacion(
         == sugerida
     )
 
-    cotizacion = (
-        Cotizacion.objects.create(
-            usuario=
-                request.user,
-
-            origen=
-                ruta
-                .puerto_origen
-                .nombre,
-
-            pais_origen=
-                ruta
-                .puerto_origen
-                .pais,
-
-            destino=
-                ruta
-                .puerto_destino
-                .nombre,
-
-            tipo_ruta=
-                ruta.tipo_ruta,
-
-            peso_kg=
-                peso_kg,
-
-            peso_tn=
-                peso_tn,
-
-            tipo_contenedor=
-                opcion_seleccionada[
-                    "codigo"
-                ],
-
-            nombre_contenedor=
-                opcion_seleccionada[
-                    "nombre"
-                ],
-
-            capacidad_tn=
-                Decimal(
-                    opcion_seleccionada[
-                        "capacidadTN"
-                    ]
-                ),
-
-            cantidad=
-                opcion_seleccionada[
-                    "cantidad"
-                ],
-
-            tarifa_min=
-                Decimal(
-                    opcion_seleccionada[
-                        "tarifaMin"
-                    ]
-                ),
-
-            tarifa_max=
-                Decimal(
-                    opcion_seleccionada[
-                        "tarifaMax"
-                    ]
-                ),
-
-            total_min=
-                total_min,
-
-            total_max=
-                total_max,
-
-            es_sugerida=
-                es_sugerida,
-
-            contingencia=
-                contingencia,
-
-            transito_original_min=
-                transito_original_min,
-
-            transito_original_max=
-                transito_original_max,
-
-            transito_min=
-                transito_min,
-
-            transito_max=
-                transito_max,
-
-            fuente_tarifa=
-                opcion_seleccionada[
-                    "fuente"
-                ]
-                or "",
-
-            valor_carga=
-                valor_carga.usd,
-
-            valor_carga_moneda=
-                valor_carga.moneda,
-
-            valor_carga_ingresado=
-                valor_carga.ingresado,
-
-            conversion_disponible=
-                conversion_disponible,
-
-            tipo_cambio=
-                tipo_cambio,
-
-            fecha_tipo_cambio=
-                fecha_tipo_cambio,
-
-            fuente_tipo_cambio=
-                (
-                    fuente_tipo_cambio
-                    or ""
-                ),
-
-            modo_tipo_cambio=
-                (
-                    modo_tipo_cambio
-                    or ""
-                ),
-
-            total_min_clp=
-                total_min_clp,
-
-            total_max_clp=
-                total_max_clp,
-
-            total_final_min=
-                totales.total_final_min,
-
-            total_final_max=
-                totales.total_final_max,
-
-            total_final_min_clp=
-                totales.total_final_min_clp,
-
-            total_final_max_clp=
-                totales.total_final_max_clp,
+    es_mixta = opcion_seleccionada["codigo"] == "MX"
+    if es_mixta:
+        valores = (
+            (peso_tn, Decimal("0.0005"), Decimal("1e15")),
+            (total_max, Decimal(0), Decimal("1e18")),
+            (totales.total_final_max, Decimal(0), Decimal("1e19")),
+            (total_max_clp, Decimal(0), Decimal("1e22")),
+            (totales.total_final_max_clp, Decimal(0), Decimal("1e23")),
         )
-    )
+        if any(valor is not None and not minimo <= valor < maximo
+               for valor, minimo, maximo in valores):
+            return Response(
+                {"detail": "La cotización mixta excede el rango de almacenamiento."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+    with transaction.atomic():
+        cotizacion = (
+            Cotizacion.objects.create(
+                usuario=
+                    request.user,
+
+                origen=
+                    ruta
+                    .puerto_origen
+                    .nombre,
+
+                pais_origen=
+                    ruta
+                    .puerto_origen
+                    .pais,
+
+                destino=
+                    ruta
+                    .puerto_destino
+                    .nombre,
+
+                pais_destino=ruta.puerto_destino.pais,
+                tipo_operacion=clasificar_operacion(
+                    ruta.puerto_origen.pais, ruta.puerto_destino.pais
+                ),
+
+                tipo_ruta=
+                    ruta.tipo_ruta,
+
+                peso_kg=
+                    peso_kg,
+
+                peso_tn=
+                    peso_tn,
+
+                tipo_contenedor=
+                    opcion_seleccionada[
+                        "codigo"
+                    ],
+
+                nombre_contenedor=
+                    opcion_seleccionada[
+                        "nombre"
+                    ],
+
+                capacidad_tn=
+                    Decimal(
+                        opcion_seleccionada[
+                            "capacidadTN"
+                        ] if not es_mixta else "0"
+                    ),
+
+                cantidad=
+                    opcion_seleccionada[
+                        "cantidad"
+                    ],
+
+                tarifa_min=
+                    Decimal(
+                        opcion_seleccionada[
+                            "tarifaMin"
+                        ] if not es_mixta else "0"
+                    ),
+
+                tarifa_max=
+                    Decimal(
+                        opcion_seleccionada[
+                            "tarifaMax"
+                        ] if not es_mixta else "0"
+                    ),
+
+                total_min=
+                    total_min,
+
+                total_max=
+                    total_max,
+
+                es_sugerida=
+                    es_sugerida,
+
+                contingencia=
+                    contingencia,
+
+                transito_original_min=
+                    transito_original_min,
+
+                transito_original_max=
+                    transito_original_max,
+
+                transito_min=
+                    transito_min,
+
+                transito_max=
+                    transito_max,
+
+                fuente_tarifa=
+                    opcion_seleccionada[
+                        "fuente"
+                    ]
+                    or "",
+
+                valor_carga=
+                    valor_carga.usd,
+
+                valor_carga_moneda=
+                    valor_carga.moneda,
+
+                valor_carga_ingresado=
+                    valor_carga.ingresado,
+
+                flete_local=costos["flete_local"].usd,
+                flete_local_ingresado=costos["flete_local"].ingresado,
+                flete_local_moneda=costos["flete_local"].moneda,
+                gastos_puerto=costos["gastos_puerto"].usd,
+                gastos_puerto_ingresado=costos["gastos_puerto"].ingresado,
+                gastos_puerto_moneda=costos["gastos_puerto"].moneda,
+
+                conversion_disponible=
+                    conversion_disponible,
+
+                tipo_cambio=
+                    tipo_cambio,
+
+                fecha_tipo_cambio=
+                    fecha_tipo_cambio,
+
+                fuente_tipo_cambio=
+                    (
+                        fuente_tipo_cambio
+                        or ""
+                    ),
+
+                modo_tipo_cambio=
+                    (
+                        modo_tipo_cambio
+                        or ""
+                    ),
+
+                total_min_clp=
+                    total_min_clp,
+
+                total_max_clp=
+                    total_max_clp,
+
+                total_final_min=
+                    totales.total_final_min,
+
+                total_final_max=
+                    totales.total_final_max,
+
+                total_final_min_clp=
+                    totales.total_final_min_clp,
+
+                total_final_max_clp=
+                    totales.total_final_max_clp,
+        )
+        )
+        detalles = opcion_seleccionada.get("detalleContenedores", [opcion_seleccionada])
+        DetalleCotizacionContenedor.objects.bulk_create([
+            DetalleCotizacionContenedor(
+                cotizacion=cotizacion,
+                tipo_contenedor=detalle["codigo"],
+                nombre_contenedor=detalle["nombre"],
+                capacidad_tn=Decimal(detalle["capacidadTN"]),
+                cantidad=detalle["cantidad"],
+                tarifa_min=Decimal(detalle["tarifaMin"]),
+                tarifa_max=Decimal(detalle["tarifaMax"]),
+                total_min=Decimal(detalle["totalMin"]),
+                total_max=Decimal(detalle["totalMax"]),
+                fuente_tarifa=detalle["fuente"] or "",
+            )
+            for detalle in detalles
+        ])
 
     return Response(
         {
+            **({
+                "detalleContenedores": detalles,
+                "capacidadTotalTN": opcion_seleccionada["capacidadTotalTN"],
+            } if es_mixta else {}),
             "historialId":
                 cotizacion.id,
 
@@ -755,6 +871,9 @@ def cotizar_operacion(
 
             "pais":
                 ruta.puerto_origen.pais,
+
+            "paisDestino": cotizacion.pais_destino,
+            "tipoOperacion": cotizacion.tipo_operacion,
 
             "tipoRuta":
                 ruta.tipo_ruta,
@@ -884,6 +1003,8 @@ def cotizar_operacion(
 
             "valorCargaIngresado":
                 str(valor_carga.ingresado),
+
+            **desglose_costos_adicionales(cotizacion),
 
             "totalFinalMin":
                 str(totales.total_final_min),

@@ -1371,7 +1371,8 @@
 
 .rutas-field input,
 .rutas-field select,
-.rutas-busqueda input {
+.rutas-busqueda input,
+.rutas-busqueda select {
   width: 100%;
 
   min-height: 42px;

@@ -293,6 +293,34 @@ function normalizarValorCarga(
 }
 
 
+function formatearRango(minimo, maximo, formatear, prefijo) {
+  const desde = formatear(minimo);
+  const hasta = formatear(maximo);
+  return desde === hasta ? `${prefijo}${desde}` : `${prefijo}${desde} – ${prefijo}${hasta}`;
+}
+
+function clavePuerto(nombre, pais) {
+  return JSON.stringify([nombre, pais || ""]);
+}
+
+function etiquetaPuerto(clave) {
+  const [nombre, pais] = JSON.parse(clave);
+  return pais ? `${nombre} (${pais})` : nombre;
+}
+
+function ordenarPuertos(claves) {
+  return claves.sort((a, b) => etiquetaPuerto(a).localeCompare(etiquetaPuerto(b), "es", { sensitivity: "base" }));
+}
+
+function tipoOperacionDeRuta(ruta) {
+  if (ruta.tipoOperacion) return ruta.tipoOperacion;
+  const origen = String(ruta.pais || "").trim().toLowerCase();
+  const destino = String(ruta.paisDestino || "").trim().toLowerCase();
+  if (origen === "chile" && destino && destino !== "chile") return "EXPORTACION";
+  if (destino === "chile" && origen && origen !== "chile") return "IMPORTACION";
+  return "OTRA";
+}
+
 function App() {
   const [
     token,
@@ -366,6 +394,8 @@ function App() {
     setRutas,
   ] = useState([]);
 
+  const [tipoOperacion, setTipoOperacion] = useState("IMPORTACION");
+
   const [
     origen,
     setOrigen,
@@ -412,6 +442,11 @@ function App() {
     incluirValorCarga,
     setIncluirValorCarga,
   ] = useState(false);
+
+  const [fleteLocal, setFleteLocal] = useState("");
+  const [monedaFleteLocal, setMonedaFleteLocal] = useState("USD");
+  const [gastosPuerto, setGastosPuerto] = useState("");
+  const [monedaGastosPuerto, setMonedaGastosPuerto] = useState("USD");
 
   const [
     recomendacion,
@@ -647,6 +682,7 @@ function App() {
         setVistaActiva("cotizador");
 
         setRutas([]);
+        setTipoOperacion("IMPORTACION");
         setOrigen("");
         setDestino("");
         setTipoContenedor("");
@@ -656,6 +692,10 @@ function App() {
         setValorCarga("");
         setMonedaValorCarga("USD");
         setIncluirValorCarga(false);
+        setFleteLocal("");
+        setMonedaFleteLocal("USD");
+        setGastosPuerto("");
+        setMonedaGastosPuerto("USD");
         setRecomendacion(null);
         setResultado(null);
         setMensaje("");
@@ -1207,88 +1247,32 @@ function App() {
   );
 
 
-  const puertosOrigen =
-    useMemo(
-      () => [
-        ...new Set(
-          rutas.map(
-            (ruta) =>
-              ruta.origen
-          )
-        ),
-      ],
-      [
-        rutas,
-      ]
-    );
+  const rutasOperacion = useMemo(
+    () => rutas.filter((ruta) => tipoOperacionDeRuta(ruta) === tipoOperacion),
+    [rutas, tipoOperacion]
+  );
 
+  const hayOtrasOperaciones = rutas.some((ruta) => tipoOperacionDeRuta(ruta) === "OTRA");
 
-  const puertosDestino =
-    useMemo(
-      () => {
-        if (!origen) {
-          return [];
-        }
+  const puertosOrigen = useMemo(
+    () => ordenarPuertos([...new Set(rutasOperacion.map((ruta) => clavePuerto(ruta.origen, ruta.pais)))]),
+    [rutasOperacion]
+  );
 
-        return [
-          ...new Set(
-            rutas
-              .filter(
-                (ruta) =>
-                  ruta.origen ===
-                  origen
-              )
-              .map(
-                (ruta) =>
-                  ruta.destino
-              )
-          ),
-        ];
-      },
-      [
-        rutas,
-        origen,
-      ]
-    );
+  const puertosDestino = useMemo(
+    () => ordenarPuertos([...new Set(rutasOperacion
+      .filter((ruta) => clavePuerto(ruta.origen, ruta.pais) === origen)
+      .map((ruta) => clavePuerto(ruta.destino, ruta.paisDestino)))]),
+    [rutasOperacion, origen]
+  );
 
-
-  const paisesDestinoPorPuerto =
-    useMemo(
-      () => Object.fromEntries(
-        rutas
-          .filter((ruta) => ruta.origen === origen)
-          .map((ruta) => [ruta.destino, ruta.paisDestino])
-      ),
-      [rutas, origen]
-    );
-
-
-  const rutaSeleccionada =
-    useMemo(
-      () => {
-        if (
-          !origen ||
-          !destino
-        ) {
-          return null;
-        }
-
-        return (
-          rutas.find(
-            (ruta) =>
-              ruta.origen ===
-                origen &&
-              ruta.destino ===
-                destino
-          ) || null
-        );
-      },
-      [
-        rutas,
-        origen,
-        destino,
-      ]
-    );
+  const rutaSeleccionada = useMemo(
+    () => rutasOperacion.find((ruta) =>
+      clavePuerto(ruta.origen, ruta.pais) === origen &&
+      clavePuerto(ruta.destino, ruta.paisDestino) === destino
+    ) || null,
+    [rutasOperacion, origen, destino]
+  );
 
 
   useEffect(
@@ -1368,6 +1352,7 @@ function App() {
 
                             unidad_peso:
                               unidadPeso,
+                            incluir_mixta: true,
                           }),
 
                         signal:
@@ -1495,6 +1480,7 @@ function App() {
 
   const nuevaCotizacion =
     () => {
+      setTipoOperacion("IMPORTACION");
       setOrigen("");
       setDestino("");
       setTipoContenedor("");
@@ -1504,6 +1490,10 @@ function App() {
       setValorCarga("");
       setMonedaValorCarga("USD");
       setIncluirValorCarga(false);
+      setFleteLocal("");
+      setMonedaFleteLocal("USD");
+      setGastosPuerto("");
+      setMonedaGastosPuerto("USD");
       setRecomendacion(null);
       setMensaje("");
       setResultado(null);
@@ -1783,6 +1773,13 @@ function App() {
         return;
       }
 
+      const localNormalizado = normalizarValorCarga(fleteLocal, monedaFleteLocal);
+      const puertoNormalizado = normalizarValorCarga(gastosPuerto, monedaGastosPuerto);
+      if (localNormalizado === null || puertoNormalizado === null) {
+        setMensaje("Los costos opcionales deben ser montos válidos, sin negativos y con máximo dos decimales.");
+        return;
+      }
+
       cotizacionEnCursoRef.current =
         true;
 
@@ -1813,6 +1810,7 @@ function App() {
 
                   tipo_contenedor:
                     tipoContenedor,
+                  incluir_mixta: true,
 
                   contingencia:
                     contingenciaNumero,
@@ -1825,6 +1823,10 @@ function App() {
 
                   moneda_valor_carga:
                     monedaValorCarga,
+                  flete_local: localNormalizado,
+                  moneda_flete_local: monedaFleteLocal,
+                  gastos_puerto: puertoNormalizado,
+                  moneda_gastos_puerto: monedaGastosPuerto,
                 }),
             }
           );
@@ -1968,7 +1970,7 @@ function App() {
 
             <p>
               Plataforma interna para
-              operaciones de importación.
+              operaciones de importación y exportación.
             </p>
           </div>
 
@@ -2270,7 +2272,7 @@ function App() {
             <br />
 
             <strong>
-              de importación
+              de importación y exportación
             </strong>
           </h1>
 
@@ -2357,7 +2359,7 @@ function App() {
 
                 <div>
                   <h3>
-                    Ruta de importación
+                    Tipo de operación y ruta
                   </h3>
 
                   <p>
@@ -2368,6 +2370,33 @@ function App() {
               </div>
 
 
+              <div className="form-grid">
+                <div className="form-group">
+                  <label htmlFor="tipo-operacion">Tipo de operación</label>
+                  <select
+                    id="tipo-operacion"
+                    value={tipoOperacion}
+                    disabled={cotizando}
+                    onChange={(event) => {
+                      setTipoOperacion(event.target.value);
+                      setOrigen("");
+                      setDestino("");
+                      limpiarError("origen");
+                      limpiarError("destino");
+                      reiniciarOpcionesContenedor();
+                    }}
+                  >
+                    <option value="IMPORTACION">Importación</option>
+                    <option value="EXPORTACION">Exportación</option>
+                    {hayOtrasOperaciones && <option value="OTRA">Otra operación</option>}
+                  </select>
+                  <small className="field-hint" role="status">
+                    {cargandoDatos ? "Cargando catálogo..." : rutasOperacion.length === 0
+                      ? "No hay rutas registradas para esta operación. Consulte al encargado de datos."
+                      : `${rutasOperacion.length} ${rutasOperacion.length === 1 ? "ruta disponible" : "rutas disponibles"}`}
+                  </small>
+                </div>
+              </div>
               <div className="form-grid">
                 <div className="form-group">
                   <label
@@ -2392,7 +2421,7 @@ function App() {
                     }
                     disabled={
                       cargandoDatos ||
-                      rutas.length === 0
+                      rutasOperacion.length === 0
                     }
                     onChange={(event) => {
                       setOrigen(
@@ -2427,12 +2456,7 @@ function App() {
                               puerto
                             }
                           >
-                            {puerto}
-                            {
-                              paisesDestinoPorPuerto[puerto]
-                                ? ` (${paisesDestinoPorPuerto[puerto]})`
-                                : ""
-                            }
+                            {etiquetaPuerto(puerto)}
                           </option>
                         )
                       )
@@ -2496,7 +2520,7 @@ function App() {
                               puerto
                             }
                           >
-                            {puerto}
+                            {etiquetaPuerto(puerto)}
                           </option>
                         )
                       )
@@ -2744,7 +2768,7 @@ function App() {
                   >
                     {
                       !incluirValorCarga
-                        ? "Desactivado: no se suma ningún cargo adicional (se considera 0). El flete no cambia."
+                        ? "Desactivado: no se suma el valor de la mercancía. El flete local y los gastos portuarios se mantienen."
                         : monedaValorCarga === "CLP"
                           ? "Se suma una sola vez al flete total. Formato chileno (300.000 o 1.250.000,50); se convierte a USD con el dólar de esta cotización. Vacío = 0."
                           : "Se suma una sola vez al flete total (no por contenedor). Vacío = 0."
@@ -2753,6 +2777,39 @@ function App() {
                 </div>
               </div>
 
+
+              <div className="form-grid">
+                {[
+                  {id: "flete-local", label: "Flete local", valor: fleteLocal, moneda: monedaFleteLocal, setValor: setFleteLocal, setMoneda: setMonedaFleteLocal},
+                  {id: "gastos-puerto", label: "Gastos portuarios", valor: gastosPuerto, moneda: monedaGastosPuerto, setValor: setGastosPuerto, setMoneda: setMonedaGastosPuerto},
+                ].map((campo) => (
+                  <div className="form-group" key={campo.id}>
+                    <label htmlFor={campo.id}>{campo.label} <span className="optional">Opcional</span></label>
+                    <div className="field-with-select">
+                      <input
+                        id={campo.id}
+                        type="text"
+                        inputMode="decimal"
+                        autoComplete="off"
+                        placeholder={campo.moneda === "CLP" ? "Ej: 300.000" : "Ej: 150.00"}
+                        value={campo.valor}
+                        onChange={(event) => {campo.setValor(event.target.value); limpiarResultado();}}
+                        disabled={cotizando}
+                      />
+                      <select
+                        aria-label={`Moneda de ${campo.label}`}
+                        value={campo.moneda}
+                        onChange={(event) => {campo.setMoneda(event.target.value); limpiarResultado();}}
+                        disabled={cotizando}
+                      >
+                        <option value="USD">USD</option>
+                        <option value="CLP">CLP</option>
+                      </select>
+                    </div>
+                    <small className="field-hint">Costo por operación. Vacío = 0.</small>
+                  </div>
+                ))}
+              </div>
 
               {cargandoOpciones && (
                 <div className="loading-inline">
@@ -2806,8 +2863,10 @@ function App() {
                                   opcion.codigo
                                 }
                                 type="button"
+                                aria-pressed={seleccionada}
                                 className={[
                                   "recommendation-option",
+                                  opcion.codigo === "MX" ? "mixed-option" : "",
 
                                   sugerida
                                     ? "suggested"
@@ -2868,22 +2927,15 @@ function App() {
                                 </div>
 
 
+                                {opcion.codigo === "MX" && (
+                                  <small className="mixed-option-detail">
+                                    {opcion.detalleContenedores.map((d) => `${d.cantidad} × ${d.codigo}'`).join(" + ")}
+                                    {" · "}{formatearNumero(opcion.capacidadTotalTN)} TN
+                                  </small>
+                                )}
+
                                 <div className="option-price">
-                                  US${" "}
-                                  {
-                                    formatearMontoUSD(
-                                      opcion.totalMin
-                                    )
-                                  }
-
-                                  {" - "}
-
-                                  US${" "}
-                                  {
-                                    formatearMontoUSD(
-                                      opcion.totalMax
-                                    )
-                                  }
+                                  {formatearRango(opcion.totalMin, opcion.totalMax, formatearMontoUSD, "US$ ")}
                                 </div>
                               </button>
                             );
@@ -3091,9 +3143,9 @@ function App() {
                 </strong>
 
                 <small>
-                  {
-                    resultado.pais
-                  }
+                  {resultado.pais}
+                  {resultado.paisDestino ? ` → ${resultado.paisDestino}` : ""}
+                  {resultado.tipoOperacion === "IMPORTACION" ? " · Importación" : resultado.tipoOperacion === "EXPORTACION" ? " · Exportación" : ""}
 
                   {" · "}
 
@@ -3127,17 +3179,9 @@ function App() {
                   </span>
 
                   <strong>
-                    {
-                      resultado.cantidad
-                    }
-
-                    {" × "}
-
-                    {
-                      resultado
-                        .tipoContenedor
-                    }
-                    &apos;
+                    {resultado.tipoContenedor === "MX"
+                      ? resultado.detalleContenedores.map((d) => `${d.cantidad} × ${d.codigo}'`).join(" + ")
+                      : `${resultado.cantidad} × ${resultado.tipoContenedor}'`}
                   </strong>
 
                   {
@@ -3157,29 +3201,14 @@ function App() {
                 </span>
 
                 <strong>
-                  US${" "}
-                  {
-                    formatearMontoUSD(
-                      resultado.totalFinalMin ??
-                      resultado.totalMin
-                    )
-                  }
-
-                  {" – "}
-
-                  {
-                    formatearMontoUSD(
-                      resultado.totalFinalMax ??
-                      resultado.totalMax
-                    )
-                  }
+                  {formatearRango(resultado.totalFinalMin ?? resultado.totalMin, resultado.totalFinalMax ?? resultado.totalMax, formatearMontoUSD, "US$ ")}
                 </strong>
 
                 <small>
                   {
                     valorCargaIncluido
-                      ? "Flete total + valor de la carga"
-                      : "Corresponde al flete total"
+                      ? "Costo logístico + valor de la mercancía"
+                      : "Costo logístico de la operación"
                   }
                 </small>
 
@@ -3189,20 +3218,7 @@ function App() {
                     <div className="result-clp-quick">
                       <span>Equivalente referencial en CLP</span>
                       <strong>
-                        $
-                        {
-                          formatearCLP(
-                            resultado.totalFinalMinCLP ??
-                            resultado.totalMinCLP
-                          )
-                        }
-                        {" – $"}
-                        {
-                          formatearCLP(
-                            resultado.totalFinalMaxCLP ??
-                            resultado.totalMaxCLP
-                          )
-                        }
+                        {formatearRango(resultado.totalFinalMinCLP ?? resultado.totalMinCLP, resultado.totalFinalMaxCLP ?? resultado.totalMaxCLP, formatearCLP, "$")}
                       </strong>
                     </div>
                   )
@@ -3235,13 +3251,9 @@ function App() {
                       }
 
                       <small className="cost-row-equivalent">
-                        Capacidad{" "}
-                        {
-                          formatearNumero(
-                            resultado.capacidadTN
-                          )
-                        }{" "}
-                        TN por contenedor
+                        {resultado.tipoContenedor === "MX"
+                          ? `Capacidad total: ${formatearNumero(resultado.capacidadTotalTN)} TN`
+                          : `Capacidad: ${formatearNumero(resultado.capacidadTN)} TN por contenedor`}
                       </small>
                     </dd>
                   </div>
@@ -3258,6 +3270,19 @@ function App() {
                     </dd>
                   </div>
 
+                  {resultado.tipoContenedor === "MX" ? (
+                    resultado.detalleContenedores.map((d) => (
+                      <div className="cost-row" key={d.codigo}>
+                        <dt>
+                          {d.cantidad} × {d.nombre}
+                          <small className="cost-row-note">
+                            {formatearNumero(d.capacidadTN)} TN por unidad · {formatearRango(d.tarifaMin, d.tarifaMax, formatearMontoUSD, "US$ ")} por unidad
+                          </small>
+                        </dt>
+                        <dd>{formatearRango(d.totalMin, d.totalMax, formatearMontoUSD, "US$ ")}</dd>
+                      </div>
+                    ))
+                  ) : (
                   <div className="cost-row">
                     <dt>
                       Tarifa por contenedor
@@ -3267,49 +3292,49 @@ function App() {
                     </dt>
 
                     <dd>
-                      US${" "}
-                      {
-                        formatearMontoUSD(
-                          resultado.tarifaMin
-                        )
-                      }
-
-                      {" – "}
-
-                      {
-                        formatearMontoUSD(
-                          resultado.tarifaMax
-                        )
-                      }
+                      {formatearRango(resultado.tarifaMin, resultado.tarifaMax, formatearMontoUSD, "US$ ")}
                     </dd>
+                  </div>
+                  )}
+
+                  <div className="cost-row">
+                    <dt>Fuente de tarifa<small className="cost-row-note">Referencia registrada al cotizar; confirme su vigencia con COMEX.</small></dt>
+                    <dd>{resultado.tipoContenedor === "MX"
+                      ? [...new Set(resultado.detalleContenedores.map((d) => d.fuente).filter(Boolean))].join(" · ") || "No informada"
+                      : resultado.fuente || "No informada"}</dd>
                   </div>
 
                   <div className="cost-row">
                     <dt>
                       Flete total
                       <small className="cost-row-note">
-                        {
-                          resultado.cantidad
-                        }{" × "}tarifa por contenedor
+                        {resultado.tipoContenedor === "MX"
+                          ? "Suma de los subtotales por tipo"
+                          : `${resultado.cantidad} × tarifa por contenedor`}
                       </small>
                     </dt>
 
                     <dd>
-                      US${" "}
-                      {
-                        formatearMontoUSD(
-                          resultado.totalMin
-                        )
-                      }
-
-                      {" – "}
-
-                      {
-                        formatearMontoUSD(
-                          resultado.totalMax
-                        )
-                      }
+                      {formatearRango(resultado.totalMin, resultado.totalMax, formatearMontoUSD, "US$ ")}
                     </dd>
+                  </div>
+
+                  {[
+                    {label: "Flete local", usd: resultado.fleteLocal, monto: resultado.fleteLocalIngresado, moneda: resultado.monedaFleteLocal},
+                    {label: "Gastos portuarios", usd: resultado.gastosPuerto, monto: resultado.gastosPuertoIngresado, moneda: resultado.monedaGastosPuerto},
+                  ].map((costo) => (
+                    <div className="cost-row" key={costo.label}>
+                      <dt>{costo.label}<small className="cost-row-note">Costo por operación</small></dt>
+                      <dd>
+                        {costo.moneda === "CLP" && Number(costo.monto) > 0 ? `${formatearMontoCLP(costo.monto)} CLP` : `US$ ${formatearMontoUSD(costo.usd ?? 0)}`}
+                        {costo.moneda === "CLP" && Number(costo.monto) > 0 && <small className="cost-row-equivalent">≈ US$ {formatearMontoUSD(costo.usd)}</small>}
+                      </dd>
+                    </div>
+                  ))}
+                  <div className="cost-row">
+                    <dt>Costo logístico total</dt>
+                    <dd>US$ {formatearMontoUSD(resultado.totalLogisticoMin ?? resultado.totalMin)}
+                    {Number(resultado.totalLogisticoMin ?? resultado.totalMin) !== Number(resultado.totalLogisticoMax ?? resultado.totalMax) && ` – ${formatearMontoUSD(resultado.totalLogisticoMax ?? resultado.totalMax)}`}</dd>
                   </div>
 
                   <div
@@ -3385,26 +3410,7 @@ function App() {
                       </span>
 
                       <strong>
-                        $
-                        {
-                          formatearCLP(
-                            resultado
-                              .totalFinalMinCLP ??
-                            resultado
-                              .totalMinCLP
-                          )
-                        }
-
-                        {" – $"}
-
-                        {
-                          formatearCLP(
-                            resultado
-                              .totalFinalMaxCLP ??
-                            resultado
-                              .totalMaxCLP
-                          )
-                        }
+                        {formatearRango(resultado.totalFinalMinCLP ?? resultado.totalMinCLP, resultado.totalFinalMaxCLP ?? resultado.totalMaxCLP, formatearCLP, "$")}
                       </strong>
 
 

@@ -3050,3 +3050,26 @@ form {
     padding: 15px;
   }
 }
+
+.mixed-option-detail {
+  display: block;
+  margin: 6px 0;
+  font-size: 0.85rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.recommendation-option.mixed-option {
+  grid-column: 1 / -1;
+}
+
+.recommendation-option:focus-visible {
+  outline: 2px solid var(--cintac-orange-dark, #b74000);
+  outline-offset: 3px;
+}
+
+.result-stat strong,
+.total-result > strong,
+.result-clp-quick strong {
+  overflow-wrap: anywhere;
+}
